@@ -1,14 +1,21 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
+  Eye,
+  EyeOff,
   GraduationCap,
   LoaderCircle,
+  LockKeyhole,
   UserPlus,
+  UsersRound,
 } from "lucide-react";
+
 import api from "../api.js";
+import classImage from "../assets/class.avif";
 
 const GRADES = [
   ["PP1", "Pre-Primary 1"],
@@ -21,11 +28,11 @@ const GRADES = [
   ["G6", "Grade 6"],
 ];
 
-export default function StudentRegister() {
+function StudentRegister() {
   const navigate = useNavigate();
 
-  const [schools, setSchools] = useState([]);
-  const [loadingSchools, setLoadingSchools] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -35,45 +42,12 @@ export default function StudentRegister() {
     last_name: "",
     admission_number: "",
     grade: "",
-    school: "",
     date_of_birth: "",
     guardian_name: "",
     guardian_phone: "",
     password: "",
     confirm_password: "",
   });
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadSchools() {
-      try {
-        const response = await api.get("/schools/");
-        const data = response.data;
-        const schoolList = Array.isArray(data)
-          ? data
-          : data.results || [];
-
-        if (active) {
-          setSchools(schoolList);
-        }
-      } catch {
-        if (active) {
-          setError(
-            "We could not load the schools. Please refresh the page or contact your school administrator."
-          );
-        }
-      } finally {
-        if (active) setLoadingSchools(false);
-      }
-    }
-
-    loadSchools();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -99,17 +73,11 @@ export default function StudentRegister() {
       return;
     }
 
-    if (!form.school) {
-      setError("Please select your school.");
-      return;
-    }
-
     const payload = {
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
       admission_number: form.admission_number.trim(),
       grade: form.grade,
-      school: Number(form.school),
       password: form.password,
       guardian_name: form.guardian_name.trim(),
       guardian_phone: form.guardian_phone.trim(),
@@ -167,166 +135,218 @@ export default function StudentRegister() {
     }
   }
 
+  const inputClass =
+    "w-full h-[54px] rounded-xl border border-[#e5e2d8] bg-white px-4 text-sm text-[#173c30] outline-none transition focus:border-[#0b5d43] focus:ring-2 focus:ring-[#0b5d43]/10";
+
+  const labelClass =
+    "mb-2 block text-[11px] font-bold uppercase tracking-[1.3px] text-[#52645b]";
+
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      <div className="hidden lg:flex lg:w-1/2 relative bg-slate-900 text-white flex-col justify-between p-12 overflow-hidden">
-        <div className="absolute inset-0 opacity-25">
-          <div className="absolute inset-0 bg-gradient-to-br from-blue-600 via-slate-900 to-indigo-950" />
-        </div>
+    <div className="min-h-screen bg-[#f8f7f2] lg:flex">
+      {/* LEFT BRAND PANEL */}
 
-        <div className="relative z-10">
-          <Link to="/login" className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
-            <ArrowLeft size={16} />
-            Back to login
-          </Link>
+      <section className="relative hidden min-h-screen w-[56%] overflow-hidden lg:flex">
+        <img
+          src={classImage}
+          alt="Students learning in a classroom"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
 
-          <div className="mt-20 max-w-lg">
-            <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center mb-7">
-              <GraduationCap size={30} />
-            </div>
+        <div className="absolute inset-0 bg-gradient-to-br from-[#03251b]/95 via-[#07382a]/85 to-[#0b5d43]/75" />
 
-            <h1 className="text-4xl font-bold leading-tight">
-              Start your learning journey with DARASA-AI.
-            </h1>
+        <div className="absolute -left-32 top-1/4 h-[500px] w-[500px] rounded-full border border-[#efc34d]/20" />
+        <div className="absolute -left-20 top-[30%] h-[420px] w-[420px] rounded-full border border-[#efc34d]/15" />
 
-            <p className="mt-5 text-slate-300 leading-7">
-              Create your student account and connect with the classroom
-              managed by your teacher.
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 text-sm text-slate-400">
-          DARASA-AI · Adaptive Learning Infrastructure
-        </div>
-      </div>
-
-      <div className="flex-1 flex items-center justify-center p-5 sm:p-10">
-        <div className="w-full max-w-xl">
+        <div className="relative z-10 flex w-full flex-col justify-between p-12 xl:p-16">
           <Link
             to="/login"
-            className="lg:hidden inline-flex items-center gap-2 text-sm text-slate-600 mb-8"
+            className="inline-flex w-fit items-center gap-2 text-sm font-medium text-white/80 transition hover:text-[#efc34d]"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={17} />
             Back to login
           </Link>
 
-          <div className="mb-8">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center">
-                <BookOpen size={23} />
-              </div>
-              <span className="font-bold text-xl text-slate-900">
-                DARASA-AI
-              </span>
+          <div className="max-w-xl">
+            <div className="mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#efc34d]/40 bg-white/10 text-[#efc34d] backdrop-blur-sm">
+              <GraduationCap size={34} />
             </div>
 
-            <h2 className="text-3xl font-bold text-slate-900">
-              Create your student account
-            </h2>
-            <p className="text-slate-500 mt-2">
-              Enter your details to register. Your teacher will assign you
-              to your classroom.
+            <p className="mb-4 text-xs font-bold uppercase tracking-[3px] text-[#efc34d]">
+              Welcome to DARASA-AI
+            </p>
+
+            <h1 className="text-4xl font-extrabold leading-tight text-white xl:text-5xl">
+              Your learning journey starts here.
+            </h1>
+
+            <p className="mt-6 max-w-lg text-base leading-8 text-white/75">
+              Create your student account and become part of a learning
+              environment designed to help every learner grow,
+              improve and succeed.
+            </p>
+
+            <div className="mt-10 space-y-5">
+              <div className="flex items-center gap-4">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#efc34d]">
+                  <BookOpen size={21} />
+                </div>
+                <div>
+                  <p className="font-semibold text-white">
+                    Personalized learning
+                  </p>
+                  <p className="text-sm text-white/60">
+                    Learn and track your progress.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#efc34d]">
+                  <UsersRound size={21} />
+                </div>
+                <div>
+                  <p className="font-semibold text-white">
+                    Teacher-guided classrooms
+                  </p>
+                  <p className="text-sm text-white/60">
+                    Join the classroom assigned by your teacher.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs tracking-wide text-white/50">
+            DARASA-AI · Adaptive Learning Infrastructure
+          </p>
+        </div>
+
+        <div
+          className="absolute right-0 top-0 h-full w-10 bg-[#f8f7f2]"
+          style={{
+            clipPath: "polygon(100% 0, 100% 100%, 0 100%, 100% 0)",
+            opacity: 0.95,
+          }}
+        />
+      </section>
+
+      {/* RIGHT REGISTRATION PANEL */}
+
+      <section className="flex min-h-screen flex-1 items-center justify-center px-5 py-10 sm:px-10 lg:w-[44%] lg:px-12">
+        <div className="w-full max-w-[540px]">
+          <Link
+            to="/login"
+            className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-[#0b5d43] transition hover:text-[#efbd43] lg:hidden"
+          >
+            <ArrowLeft size={17} />
+            Back to login
+          </Link>
+
+          {/* BRAND */}
+
+          <div className="mb-8">
+            <div className="mb-7 flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0b5d43] text-[#efc34d] shadow-lg shadow-[#0b5d43]/15">
+                <GraduationCap size={26} />
+              </div>
+
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight text-[#0b4d39]">
+                  DARASA-AI
+                </h2>
+                <p className="text-[10px] font-bold uppercase tracking-[2px] text-[#9a8a57]">
+                  Learning without limits
+                </p>
+              </div>
+            </div>
+
+            <p className="mb-2 text-xs font-bold uppercase tracking-[2px] text-[#b18a2e]">
+              Student registration
+            </p>
+
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#123d2e] sm:text-[36px]">
+              Create your account
+            </h1>
+
+            <p className="mt-3 text-sm leading-6 text-[#718078]">
+              Enter your details below to get started with DARASA-AI.
             </p>
           </div>
 
           {error && (
-            <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 whitespace-pre-line">
+            <div className="mb-5 whitespace-pre-line rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+            <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
               {success}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  First name *
-                </label>
-                <input
-                  name="first_name"
-                  value={form.first_name}
-                  onChange={handleChange}
-                  required
-                  autoComplete="given-name"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  placeholder="First name"
-                />
-              </div>
+            {/* STUDENT DETAILS */}
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Last name *
-                </label>
-                <input
-                  name="last_name"
-                  value={form.last_name}
-                  onChange={handleChange}
-                  required
-                  autoComplete="family-name"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  placeholder="Last name"
-                />
+            <div>
+              <h3 className="mb-4 text-xs font-extrabold uppercase tracking-[1.5px] text-[#0b5d43]">
+                Personal information
+              </h3>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>First name *</label>
+                  <input
+                    name="first_name"
+                    value={form.first_name}
+                    onChange={handleChange}
+                    required
+                    autoComplete="given-name"
+                    className={inputClass}
+                    placeholder="First name"
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Last name *</label>
+                  <input
+                    name="last_name"
+                    value={form.last_name}
+                    onChange={handleChange}
+                    required
+                    autoComplete="family-name"
+                    className={inputClass}
+                    placeholder="Last name"
+                  />
+                </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Admission number *
-              </label>
+              <label className={labelClass}>Admission number *</label>
               <input
                 name="admission_number"
                 value={form.admission_number}
                 onChange={handleChange}
                 required
                 autoComplete="username"
-                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className={inputClass}
                 placeholder="Enter your admission number"
               />
-              <p className="text-xs text-slate-400 mt-1">
-                You will use this number to log in.
+              <p className="mt-2 text-xs text-[#89958e]">
+                This will be your username when signing in.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  School *
-                </label>
-                <select
-                  name="school"
-                  value={form.school}
-                  onChange={handleChange}
-                  required
-                  disabled={loadingSchools || schools.length === 0}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500 disabled:bg-slate-100"
-                >
-                  <option value="">
-                    {loadingSchools ? "Loading schools..." : "Select school"}
-                  </option>
-                  {schools.map((school) => (
-                    <option key={school.id} value={school.id}>
-                      {school.name || school.school_name || `School ${school.id}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Grade *
-                </label>
+                <label className={labelClass}>Grade *</label>
                 <select
                   name="grade"
                   value={form.grade}
                   onChange={handleChange}
                   required
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
+                  className={inputClass}
                 >
                   <option value="">Select grade</option>
                   {GRADES.map(([value, label]) => (
@@ -336,125 +356,186 @@ export default function StudentRegister() {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label className={labelClass}>Date of birth</label>
+                <input
+                  type="date"
+                  name="date_of_birth"
+                  value={form.date_of_birth}
+                  onChange={handleChange}
+                  className={inputClass}
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Date of birth
-              </label>
-              <input
-                type="date"
-                name="date_of_birth"
-                value={form.date_of_birth}
-                onChange={handleChange}
-                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
-              />
-            </div>
+            {/* GUARDIAN DETAILS */}
 
-            <div className="border-t border-slate-200 pt-5">
-              <h3 className="font-semibold text-slate-800 mb-4">
-                Parent / Guardian details
+            <div className="border-t border-[#e8e5dc] pt-5">
+              <h3 className="mb-4 text-xs font-extrabold uppercase tracking-[1.5px] text-[#0b5d43]">
+                Parent / guardian details
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Guardian name
-                  </label>
+                  <label className={labelClass}>Guardian name</label>
                   <input
                     name="guardian_name"
                     value={form.guardian_name}
                     onChange={handleChange}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
+                    className={inputClass}
                     placeholder="Guardian name"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Guardian phone
-                  </label>
+                  <label className={labelClass}>Guardian phone</label>
                   <input
                     type="tel"
                     name="guardian_phone"
                     value={form.guardian_phone}
                     onChange={handleChange}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
+                    className={inputClass}
                     placeholder="Phone number"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="border-t border-slate-200 pt-5">
-              <h3 className="font-semibold text-slate-800 mb-4">
+            {/* PASSWORD */}
+
+            <div className="border-t border-[#e8e5dc] pt-5">
+              <h3 className="mb-4 text-xs font-extrabold uppercase tracking-[1.5px] text-[#0b5d43]">
                 Account security
               </h3>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Password *
-                  </label>
-                  <input
-                    type="password"
-                    name="password"
-                    value={form.password}
-                    onChange={handleChange}
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
-                    placeholder="At least 8 characters"
-                  />
+                  <label className={labelClass}>Password *</label>
+
+                  <div className="relative">
+                    <LockKeyhole
+                      size={18}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9ba79f]"
+                    />
+
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      value={form.password}
+                      onChange={handleChange}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className={`${inputClass} pl-11 pr-12`}
+                      placeholder="At least 8 characters"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-[#829087] hover:text-[#0b5d43]"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? (
+                        <EyeOff size={19} />
+                      ) : (
+                        <Eye size={19} />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Confirm password *
-                  </label>
-                  <input
-                    type="password"
-                    name="confirm_password"
-                    value={form.confirm_password}
-                    onChange={handleChange}
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-blue-500"
-                    placeholder="Enter your password again"
-                  />
+                  <label className={labelClass}>Confirm password *</label>
+
+                  <div className="relative">
+                    <LockKeyhole
+                      size={18}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9ba79f]"
+                    />
+
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      name="confirm_password"
+                      value={form.confirm_password}
+                      onChange={handleChange}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className={`${inputClass} pl-11 pr-12`}
+                      placeholder="Confirm your password"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowConfirmPassword((value) => !value)
+                      }
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-[#829087] hover:text-[#0b5d43]"
+                      aria-label={
+                        showConfirmPassword
+                          ? "Hide password"
+                          : "Show password"
+                      }
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff size={19} />
+                      ) : (
+                        <Eye size={19} />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
+            {/* SUBMIT */}
+
             <button
               type="submit"
-              disabled={submitting || loadingSchools || schools.length === 0}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3.5 transition"
+              disabled={submitting}
+              className="group flex h-[58px] w-full items-center justify-center gap-3 rounded-xl bg-[#0b5d43] px-5 text-sm font-bold text-white shadow-lg shadow-[#0b5d43]/15 transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (
                 <>
-                  <LoaderCircle size={19} className="animate-spin" />
+                  <LoaderCircle size={20} className="animate-spin" />
                   Creating account...
                 </>
               ) : (
                 <>
                   <UserPlus size={19} />
-                  Create student account
+                  Create Student Account
+                  <ArrowRight
+                    size={18}
+                    className="transition-transform group-hover:translate-x-1"
+                  />
                 </>
               )}
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-500 mt-7">
-            Already have an account?{" "}
-            <Link to="/login" className="font-semibold text-blue-600 hover:text-blue-700">
-              Sign in
-            </Link>
+          <div className="mt-7 rounded-xl border border-[#e8e3d5] bg-white/70 p-4 text-center">
+            <p className="text-sm text-[#718078]">
+              Already have an account?{" "}
+              <Link
+                to="/login"
+                className="font-bold text-[#0b5d43] transition hover:text-[#b18a2e]"
+              >
+                Sign in
+              </Link>
+            </p>
+          </div>
+
+          <p className="mt-6 text-center text-[11px] leading-5 text-[#9aa39d]">
+            Your classroom will be assigned by your teacher after registration.
+            <br />
+            DARASA-AI · Secure Student Access
           </p>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
+
+export default StudentRegister;

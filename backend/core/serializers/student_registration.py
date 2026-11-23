@@ -7,6 +7,9 @@ from ..models import School, Student, UserProfile
 
 User = get_user_model()
 
+# The single school used by DARASA-AI.
+DEFAULT_SCHOOL_ID = 2
+
 
 class StudentRegistrationSerializer(serializers.Serializer):
     first_name = serializers.CharField(max_length=100)
@@ -34,10 +37,6 @@ class StudentRegistrationSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
     )
-    school = serializers.PrimaryKeyRelatedField(
-        queryset=School.objects.all(),
-        required=False,
-    )
 
     def validate_admission_number(self, value):
         value = value.strip()
@@ -58,33 +57,21 @@ class StudentRegistrationSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        school = attrs.get("school")
-
-        if school is None:
-            schools = School.objects.all()
-
-            if schools.count() == 1:
-                attrs["school"] = schools.first()
-            elif schools.count() == 0:
-                raise serializers.ValidationError(
-                    "Student registration is unavailable because "
-                    "no school has been configured."
-                )
-            else:
-                raise serializers.ValidationError(
-                    {
-                        "school": (
-                            "Please select your school."
-                        )
-                    }
-                )
+        try:
+            self.school = School.objects.get(
+                pk=DEFAULT_SCHOOL_ID
+            )
+        except School.DoesNotExist:
+            raise serializers.ValidationError(
+                "Student registration is currently unavailable. "
+                "Please contact the school administrator."
+            )
 
         return attrs
 
     @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop("password")
-        school = validated_data.pop("school")
 
         admission_number = validated_data["admission_number"]
 
@@ -97,13 +84,13 @@ class StudentRegistrationSerializer(serializers.Serializer):
 
         UserProfile.objects.create(
             user=user,
-            school=school,
+            school=self.school,
             role=UserProfile.STUDENT,
         )
 
         student = Student.objects.create(
             user=user,
-            school=school,
+            school=self.school,
             classroom=None,
             **validated_data,
         )

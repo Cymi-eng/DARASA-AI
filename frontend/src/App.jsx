@@ -11,6 +11,7 @@ import Competencies from "./pages/Competencies.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Finance from "./pages/Finance.jsx";
 import Login from "./pages/Login.jsx";
+import StudentRegister from "./pages/StudentRegister.jsx";
 import StudentPortal from "./pages/StudentPortal.jsx";
 import StudentSettings from "./pages/StudentSettings.jsx";
 import Students from "./pages/Students.jsx";
@@ -82,6 +83,11 @@ function App() {
       {/* AUTH */}
 
       <Route path="/login" element={<LoginRoute />} />
+
+      <Route
+        path="/student-register"
+        element={<StudentRegister />}
+      />
 
       {/* ADMIN */}
 
@@ -262,4 +268,3 @@ function App() {
 }
 
 export default App;
-
