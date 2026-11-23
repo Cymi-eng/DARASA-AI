@@ -560,6 +560,75 @@ function StatCard({ icon: Icon, label, value, description }) {
   );
 }
 
+function ClassroomWaitingState({ student, onRefresh, refreshing }) {
+  return (
+    <div className="flex min-h-[65vh] items-center justify-center px-4">
+      <div className="w-full max-w-xl rounded-3xl border border-[#E4E8E2] bg-white p-8 text-center shadow-sm sm:p-10">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EAF3EE] text-[#0B5D43]">
+          <GraduationCap size={30} />
+        </div>
+
+        <p className="mt-6 text-xs font-bold uppercase tracking-[0.14em] text-[#0B5D43]">
+          {SCHOOL_NAME}
+        </p>
+
+        <h1 className="mt-3 text-2xl font-extrabold text-[#17382E]">
+          Welcome, {student?.first_name || "Student"}!
+        </h1>
+
+        <h2 className="mt-4 text-lg font-bold text-[#294A3F]">
+          Awaiting classroom assignment
+        </h2>
+
+        <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[#7A8982]">
+          Your student account has been created successfully. Your teacher
+          will assign you to a classroom. Once assigned, your learning
+          workspace and classroom information will become available here.
+        </p>
+
+        <div className="mt-7 rounded-2xl bg-[#F5F8F5] p-4 text-left">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#87938D]">
+            Your student details
+          </p>
+
+          <div className="mt-3 space-y-2 text-sm text-[#52635B]">
+            <p>
+              <strong>Name:</strong> {getStudentName(student)}
+            </p>
+            <p>
+              <strong>Admission number:</strong>{" "}
+              {student?.admission_number || "Not available"}
+            </p>
+            <p>
+              <strong>Grade:</strong> {student?.grade || "Not assigned"}
+            </p>
+            <p>
+              <strong>Classroom:</strong> Awaiting assignment
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="mt-7 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <RefreshCw
+            size={17}
+            className={refreshing ? "animate-spin" : ""}
+          />
+          {refreshing ? "Checking assignment..." : "Check classroom assignment"}
+        </button>
+
+        <p className="mt-4 text-xs text-[#9AA49F]">
+          Your classroom will appear here once your teacher assigns you.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function StudentAIAssistant({ student, competencies, recommendations }) {
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
@@ -1513,50 +1582,92 @@ function StudentPortal({ section = "overview" }) {
     setError("");
 
     try {
+      // Always fetch the latest student record first.
+      const studentResponse = await api.get("/students/me/");
+      const studentData = studentResponse.data;
+
+      if (!studentData?.id) {
+        throw new Error("Your student account could not be found.");
+      }
+
+      // Students cannot choose their own classroom.
+      // The classroom is assigned by their teacher.
+      if (!studentData.classroom) {
+        setStudent({
+          ...studentData,
+          classroom: null,
+        });
+
+        setCompetencies([]);
+        setLedger(null);
+        setPayments([]);
+        setNotifications([]);
+        setRecommendations([]);
+        setAdaptiveProfile(null);
+
+        return;
+      }
+
+      // StudentSerializer returns the classroom ID.
+      // Fetch the classroom details using that ID.
+      const classroomResponse = await api.get(
+        `/classrooms/${studentData.classroom}/`
+      );
+
+      const classroomData = classroomResponse.data;
+
+      setStudent({
+        ...studentData,
+        classroom: classroomData,
+      });
+
+      // Load the rest of the student workspace.
       const [
-        studentResponse,
         competenciesResponse,
         ledgerResponse,
         paymentsResponse,
         notificationsResponse,
       ] = await Promise.all([
-        api.get("/students/me/"),
         api.get("/competencies/"),
         api.get("/fee-ledger/summary/"),
         api.get("/fee-payments/"),
         api.get("/notifications/"),
       ]);
 
-      const studentData = studentResponse.data;
       const competencyData = getList(competenciesResponse.data);
       const paymentData = getList(paymentsResponse.data);
       const notificationData = getList(notificationsResponse.data);
 
-      setStudent(studentData);
       setCompetencies(competencyData);
       setLedger(ledgerResponse.data);
       setPayments(paymentData);
       setNotifications(notificationData);
 
-      if (studentData?.id) {
-        const [adaptiveResponse, recommendationsResponse] =
-          await Promise.allSettled([
-            api.get(`/students/${studentData.id}/adaptive-profile/`),
-            api.get(`/students/${studentData.id}/recommendations/`),
-          ]);
+      const [adaptiveResponse, recommendationsResponse] =
+        await Promise.allSettled([
+          api.get(`/students/${studentData.id}/adaptive-profile/`),
+          api.get(`/students/${studentData.id}/recommendations/`),
+        ]);
 
-        if (adaptiveResponse.status === "fulfilled") {
-          setAdaptiveProfile(adaptiveResponse.value.data);
-        }
+      if (adaptiveResponse.status === "fulfilled") {
+        setAdaptiveProfile(adaptiveResponse.value.data);
+      } else {
+        setAdaptiveProfile(null);
+      }
 
-        if (recommendationsResponse.status === "fulfilled") {
-          setRecommendations(getList(recommendationsResponse.value.data));
-        }
+      if (recommendationsResponse.status === "fulfilled") {
+        setRecommendations(
+          getList(recommendationsResponse.value.data)
+        );
+      } else {
+        setRecommendations([]);
       }
     } catch (requestError) {
       console.error("Student workspace error:", requestError);
+
       setError(
         requestError.response?.data?.detail ||
+          requestError.message ||
           "We could not load your student workspace. Please try again."
       );
     } finally {
@@ -1582,7 +1693,31 @@ function StudentPortal({ section = "overview" }) {
   }
 
   if (error && !student) {
-    return <ErrorState message={error} onRetry={loadWorkspace} />;
+    return (
+      <ErrorState
+        message={error}
+        onRetry={loadWorkspace}
+      />
+    );
+  }
+
+  // Students without an assigned classroom see the waiting screen.
+  if (student && !student.classroom) {
+    return (
+      <div className="space-y-4">
+        {error && (
+          <div className="rounded-xl border border-[#F0D8D5] bg-[#FFF8F7] px-4 py-3 text-sm text-[#7D312C]">
+            {error}
+          </div>
+        )}
+
+        <ClassroomWaitingState
+          student={student}
+          onRefresh={loadWorkspace}
+          refreshing={loading}
+        />
+      </div>
+    );
   }
 
   if (section === "progress") {
@@ -1594,7 +1729,11 @@ function StudentPortal({ section = "overview" }) {
   }
 
   if (section === "recommendations") {
-    return <StudentRecommendations recommendations={recommendations} />;
+    return (
+      <StudentRecommendations
+        recommendations={recommendations}
+      />
+    );
   }
 
   if (section === "fees") {
