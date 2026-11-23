@@ -25,10 +25,10 @@ from core.views import (
 
 from core.views.mpesa import mpesa_callback
 from core.views.role_ai_assistant import RoleAIAssistantView
+from core.views.student_registration import StudentRegistrationView
 
 
 router = DefaultRouter()
-
 
 router.register(
     r"users",
@@ -84,9 +84,13 @@ router.register(
 
 
 urlpatterns = [
+    path("admin/", admin.site.urls),
+
+    # Student self-registration
     path(
-        "admin/",
-        admin.site.urls,
+        "api/auth/register/student/",
+        StudentRegistrationView.as_view(),
+        name="student-registration",
     ),
 
     # JWT Authentication
@@ -95,7 +99,6 @@ urlpatterns = [
         TokenObtainPairView.as_view(),
         name="token_obtain_pair",
     ),
-
     path(
         "api/auth/token/refresh/",
         TokenRefreshView.as_view(),
@@ -105,9 +108,7 @@ urlpatterns = [
     # Dashboard
     path(
         "api/dashboard/",
-        DashboardViewSet.as_view(
-            {"get": "list"}
-        ),
+        DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
     ),
 
@@ -118,10 +119,10 @@ urlpatterns = [
         name="ai_assistant",
     ),
     path(
-    "api/ai/role-assistant/",
-    RoleAIAssistantView.as_view(),
-    name="role_ai_assistant",
-),
+        "api/ai/role-assistant/",
+        RoleAIAssistantView.as_view(),
+        name="role_ai_assistant",
+    ),
 
     # M-Pesa callback
     path(
@@ -136,4 +137,3 @@ urlpatterns = [
         include(router.urls),
     ),
 ]
-
