@@ -1,4 +1,5 @@
-from rest_framework import viewsets
+
+from rest_framework.exceptions import PermissionDenied
 
 from ..models import Teacher
 from ..permissions import IsSchoolAdmin
@@ -10,19 +11,15 @@ class TeacherViewSet(SchoolScopedViewSet):
     """
     Teacher management API.
 
-    Teachers are automatically restricted to the
-    authenticated user's school.
+    School administrators can manage teachers belonging
+    to their own school.
 
-    Only school administrators can manage teacher
-    records.
-
-    Classroom assignments are loaded efficiently because
-    teacher-to-classroom relationships are used throughout
-    the role-based access system.
+    Platform superusers retain cross-school access.
     """
 
     queryset = Teacher.objects.all()
     serializer_class = TeacherSerializer
+    permission_classes = [IsSchoolAdmin]
 
     def get_permissions(self):
         return [IsSchoolAdmin()]
@@ -30,38 +27,64 @@ class TeacherViewSet(SchoolScopedViewSet):
     def get_queryset(self):
         school = self.get_school()
 
-        queryset = Teacher.objects.all().select_related(
+        queryset = Teacher.objects.select_related(
             "user",
             "school",
         ).prefetch_related(
             "classrooms",
         )
 
-        # Superusers can access teachers across all schools.
-        if school is not None:
-            queryset = queryset.filter(
-                school=school
+        # Only platform superusers may access records
+        # across multiple schools.
+        if self.request.user.is_superuser:
+            return queryset.order_by(
+                "user__first_name",
+                "user__last_name",
             )
 
-        return queryset.order_by(
+        if school is None:
+            return queryset.none()
+
+        return queryset.filter(
+            school=school,
+        ).order_by(
             "user__first_name",
             "user__last_name",
         )
 
     def perform_create(self, serializer):
-        """
-        Automatically assign a new teacher record to the
-        authenticated administrator's school.
-
-        Superusers may explicitly provide a school.
-        """
-
+        user = self.request.user
         school = self.get_school()
 
-        if school is None:
+        if user.is_superuser:
             serializer.save()
             return
 
-        serializer.save(
-            school=school
-        )
+        if school is None:
+            raise PermissionDenied(
+                "Your administrator account is not linked to a school."
+            )
+
+        serializer.save(school=school)
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        school = self.get_school()
+
+        if user.is_superuser:
+            serializer.save()
+            return
+
+        if school is None:
+            raise PermissionDenied(
+                "Your administrator account is not linked to a school."
+            )
+
+        teacher = self.get_object()
+
+        if teacher.school_id != school.id:
+            raise PermissionDenied(
+                "You cannot modify teachers belonging to another school."
+            )
+
+        serializer.save(school=school)
