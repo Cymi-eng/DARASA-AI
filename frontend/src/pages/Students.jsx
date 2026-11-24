@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import api from "../api";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const PAGE_SIZE = 15;
 
@@ -40,6 +41,16 @@ const EMPTY_FORM = {
   guardian_phone: "",
   classroom: "",
 };
+
+function getRole(user) {
+  return String(
+    user?.role ??
+      user?.profile?.role ??
+      user?.user_profile?.role ??
+      user?.userprofile?.role ??
+      ""
+  ).toUpperCase();
+}
 
 function getGradeLabel(value) {
   return (
@@ -73,18 +84,18 @@ function getClassroomName(student, classrooms = []) {
     return student.classroom.name || "Not assigned";
   }
 
-  if (!student?.classroom) {
-    return "Not assigned";
-  }
+  const classroomId = getClassroomId(student);
+
+  if (!classroomId) return "Awaiting assignment";
 
   const classroom = classrooms.find(
-    (item) => String(item.id) === String(student.classroom)
+    (item) => String(item.id) === classroomId
   );
 
   return (
     classroom?.name ||
     student?.classroom_name ||
-    "Not assigned"
+    "Classroom unavailable"
   );
 }
 
@@ -188,7 +199,7 @@ function Pagination({
         <span className="font-semibold text-[#17382E]">
           {totalItems}
         </span>{" "}
-        student{totalItems === 1 ? "" : "s"}
+        students
       </p>
 
       {totalPages > 1 && (
@@ -257,6 +268,11 @@ function Pagination({
 }
 
 function Students() {
+  const { user } = useAuth();
+
+  const role = getRole(user);
+  const isTeacher = role === "TEACHER";
+
   const [students, setStudents] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
 
@@ -321,10 +337,11 @@ function Students() {
         Array.isArray(data) ? data : data?.results ?? []
       );
     } catch (requestError) {
+      setClassrooms([]);
       setFormError(
         extractErrorMessage(
           requestError,
-          "Unable to load classrooms."
+          "Unable to load your assigned classrooms."
         )
       );
     } finally {
@@ -475,12 +492,16 @@ function Students() {
           String(classroom.id) === String(form.classroom)
       );
 
-      if (
-        selectedClassroom &&
-        selectedClassroom.grade !== form.grade
-      ) {
+      if (!selectedClassroom) {
         setFormError(
-          "Please select a classroom that matches the student's grade."
+          "You can only assign students to classrooms assigned to you."
+        );
+        return;
+      }
+
+      if (selectedClassroom.grade !== form.grade) {
+        setFormError(
+          "The classroom grade must match the student's grade."
         );
         return;
       }
@@ -489,20 +510,22 @@ function Students() {
     setSubmitting(true);
 
     try {
-      // Teachers update student information and classroom placement only.
-      // Student login credentials are managed through student registration.
       const payload = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
-        admission_number: form.admission_number.trim(),
-        grade: form.grade,
-        date_of_birth: form.date_of_birth || null,
         guardian_name: form.guardian_name.trim(),
         guardian_phone: form.guardian_phone.trim(),
         classroom: form.classroom
           ? Number(form.classroom)
           : null,
       };
+
+      // Administrators may edit additional student details.
+      if (!isTeacher) {
+        payload.admission_number = form.admission_number.trim();
+        payload.grade = form.grade;
+        payload.date_of_birth = form.date_of_birth || null;
+      }
 
       await api.patch(
         `/students/${editingStudent.id}/`,
@@ -544,11 +567,15 @@ function Students() {
     )
   ).length;
 
+  const unassignedCount = students.filter(
+    (student) => !getClassroomId(student)
+  ).length;
+
   return (
     <div className="space-y-7">
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0B5D43]">
-          Learner Management
+          {isTeacher ? "My Classroom" : "Learner Management"}
         </p>
 
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#12382D] sm:text-4xl">
@@ -556,33 +583,26 @@ function Students() {
         </h1>
 
         <p className="mt-2 max-w-2xl text-sm leading-6 text-[#71807A] sm:text-base">
-          View learner records, manage classroom placement and
-          update guardian information across your school.
+          {isTeacher
+            ? "Manage learners in your assigned classrooms and place newly registered students into your classroom."
+            : "View learner records, manage classroom placement and update guardian information across your school."}
         </p>
 
         <p className="mt-2 text-xs text-[#8A9691]">
-          Students create their own accounts through student
-          registration. Teachers manage their records here.
+          Students create their own accounts through student registration.
         </p>
       </div>
 
       {successMessage && (
         <div className="flex items-start gap-3 rounded-xl border border-[#BBDCCB] bg-[#EDF8F1] px-4 py-3 text-sm text-[#17633F]">
-          <CheckCircle2
-            size={19}
-            className="mt-0.5 shrink-0"
-          />
+          <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-[#F3C5C1] bg-[#FFF3F1] px-4 py-3 text-sm text-[#B42318]">
-          <AlertCircle
-            size={19}
-            className="mt-0.5 shrink-0"
-          />
-
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
           <div>
             <p className="font-semibold">
               Students could not be loaded
@@ -603,10 +623,12 @@ function Students() {
             </span>
           </div>
           <p className="mt-5 text-sm font-semibold text-[#17382E]">
-            Total Students
+            {isTeacher ? "Visible Students" : "Total Students"}
           </p>
           <p className="mt-1 text-xs text-[#8A9691]">
-            Learners in your school
+            {isTeacher
+              ? "Assigned and awaiting placement"
+              : "Learners in your school"}
           </p>
         </div>
 
@@ -647,20 +669,42 @@ function Students() {
         <div className="rounded-2xl border border-[#E4E5DE] bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF0EE] text-[#B33A31]">
-              <GraduationCap size={21} />
+              {isTeacher ? <Users size={21} /> : <GraduationCap size={21} />}
             </div>
             <span className="text-2xl font-bold text-[#12382D]">
-              {primaryCount}
+              {isTeacher ? unassignedCount : primaryCount}
             </span>
           </div>
           <p className="mt-5 text-sm font-semibold text-[#17382E]">
-            Grade 1–6
+            {isTeacher ? "Awaiting Assignment" : "Grade 1–6"}
           </p>
           <p className="mt-1 text-xs text-[#8A9691]">
-            Primary learners
+            {isTeacher
+              ? "Registered students without a classroom"
+              : "Primary learners"}
           </p>
         </div>
       </div>
+
+      {isTeacher && (
+        <div className="rounded-2xl border border-[#DCE9DF] bg-[#F2F8F3] p-5">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0B5D43]">
+              <GraduationCap size={20} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#17382E]">
+                Your classroom responsibilities
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-[#64766D]">
+                You can manage learners in classrooms assigned to you.
+                Registered students awaiting placement will also appear
+                here. You can assign them only to your own classrooms.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[#E4E5DE] bg-white p-4 shadow-sm">
         <div className="grid gap-3 lg:grid-cols-[1fr_240px]">
@@ -669,13 +713,10 @@ function Students() {
               size={19}
               className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A9691]"
             />
-
             <input
               type="search"
               value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Search by student name, admission number or guardian..."
               className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-[#FAFAF7] pl-11 pr-4 text-sm text-[#17382E] outline-none transition placeholder:text-[#9AA49F] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
             />
@@ -683,17 +724,12 @@ function Students() {
 
           <select
             value={gradeFilter}
-            onChange={(event) =>
-              setGradeFilter(event.target.value)
-            }
+            onChange={(event) => setGradeFilter(event.target.value)}
             className="h-12 rounded-xl border border-[#DDE1DB] bg-[#FAFAF7] px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
           >
             <option value="">All grades</option>
             {GRADES.map((grade) => (
-              <option
-                key={grade.value}
-                value={grade.value}
-              >
+              <option key={grade.value} value={grade.value}>
                 {grade.label}
               </option>
             ))}
@@ -709,7 +745,7 @@ function Students() {
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-bold text-[#17382E]">
-                Student Directory
+                {isTeacher ? "My Students" : "Student Directory"}
               </h2>
               <p className="mt-1 text-sm text-[#8A9691]">
                 {filteredStudents.length} student
@@ -719,7 +755,7 @@ function Students() {
 
             <div className="flex items-center gap-2 text-sm text-[#6D7B75]">
               <Users size={18} />
-              {students.length} total
+              {students.length} visible
             </div>
           </div>
         </div>
@@ -746,7 +782,9 @@ function Students() {
 
             <p className="mt-2 max-w-md text-sm leading-6 text-[#7C8984]">
               {students.length === 0
-                ? "Students who register for DARASA-AI will appear here."
+                ? isTeacher
+                  ? "There are currently no students in your assigned classrooms or awaiting classroom placement."
+                  : "Students who register for DARASA-AI will appear here."
                 : "No students match your current search or grade filter."}
             </p>
           </div>
@@ -770,7 +808,6 @@ function Students() {
                         {heading}
                       </th>
                     ))}
-
                     <th className="px-6 py-4 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
                       Action
                     </th>
@@ -788,12 +825,10 @@ function Students() {
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
                             {getStudentInitials(student)}
                           </div>
-
                           <div>
                             <p className="text-sm font-semibold text-[#17382E]">
                               {getStudentName(student)}
                             </p>
-
                             {student.date_of_birth && (
                               <p className="mt-0.5 text-xs text-[#9AA49F]">
                                 DOB: {student.date_of_birth}
@@ -821,7 +856,6 @@ function Students() {
                         <p className="text-sm font-medium text-[#405650]">
                           {student.guardian_name || "Not provided"}
                         </p>
-
                         {student.guardian_phone && (
                           <p className="mt-1 text-xs text-[#9AA49F]">
                             {student.guardian_phone}
@@ -847,10 +881,7 @@ function Students() {
 
             <div className="divide-y divide-[#EEF0EB] lg:hidden">
               {paginatedStudents.map((student) => (
-                <div
-                  key={student.id}
-                  className="space-y-4 p-5"
-                >
+                <div key={student.id} className="space-y-4 p-5">
                   <div className="flex items-start gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
                       {getStudentInitials(student)}
@@ -922,13 +953,12 @@ function Students() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
                   <GraduationCap size={20} />
                 </div>
-
                 <div>
                   <h2 className="text-lg font-bold text-[#17382E]">
                     Manage Student
                   </h2>
                   <p className="mt-0.5 text-xs text-[#8A9691]">
-                    Update learner information and classroom placement.
+                    Update learner details and classroom placement.
                   </p>
                 </div>
               </div>
@@ -944,16 +974,10 @@ function Students() {
               </button>
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              className="space-y-6 p-6"
-            >
+            <form onSubmit={handleSubmit} className="space-y-6 p-6">
               {formError && (
                 <div className="flex items-start gap-3 rounded-xl border border-[#F3C5C1] bg-[#FFF3F1] px-4 py-3 text-sm text-[#B42318]">
-                  <AlertCircle
-                    size={18}
-                    className="mt-0.5 shrink-0"
-                  />
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
@@ -969,7 +993,7 @@ function Students() {
                       htmlFor="student_first_name"
                       className="mb-2 block text-sm font-semibold text-[#405650]"
                     >
-                      First Name <span className="text-[#B33A31]">*</span>
+                      First Name
                     </label>
                     <input
                       id="student_first_name"
@@ -988,7 +1012,7 @@ function Students() {
                       htmlFor="student_last_name"
                       className="mb-2 block text-sm font-semibold text-[#405650]"
                     >
-                      Last Name <span className="text-[#B33A31]">*</span>
+                      Last Name
                     </label>
                     <input
                       id="student_last_name"
@@ -1007,12 +1031,13 @@ function Students() {
                       htmlFor="student_admission_number"
                       className="mb-2 block text-sm font-semibold text-[#405650]"
                     >
-                      Admission Number <span className="text-[#B33A31]">*</span>
+                      Admission Number
                     </label>
                     <input
                       id="student_admission_number"
                       type="text"
                       value={form.admission_number}
+                      disabled={isTeacher}
                       onChange={(event) =>
                         updateField(
                           "admission_number",
@@ -1020,7 +1045,7 @@ function Students() {
                         )
                       }
                       required
-                      className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
+                      className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1] disabled:text-[#89958F]"
                     />
                   </div>
 
@@ -1029,28 +1054,31 @@ function Students() {
                       htmlFor="student_grade"
                       className="mb-2 block text-sm font-semibold text-[#405650]"
                     >
-                      Grade <span className="text-[#B33A31]">*</span>
+                      Grade
                     </label>
                     <select
                       id="student_grade"
                       value={form.grade}
+                      disabled={isTeacher}
                       onChange={(event) => {
                         updateField("grade", event.target.value);
                         updateField("classroom", "");
                       }}
                       required
-                      className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
+                      className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1] disabled:text-[#89958F]"
                     >
                       <option value="">Select grade</option>
                       {GRADES.map((grade) => (
-                        <option
-                          key={grade.value}
-                          value={grade.value}
-                        >
+                        <option key={grade.value} value={grade.value}>
                           {grade.label}
                         </option>
                       ))}
                     </select>
+                    {isTeacher && (
+                      <p className="mt-1.5 text-[11px] text-[#8A9691]">
+                        Grade is set during student registration.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1069,13 +1097,14 @@ function Students() {
                         id="student_date_of_birth"
                         type="date"
                         value={form.date_of_birth}
+                        disabled={isTeacher}
                         onChange={(event) =>
                           updateField(
                             "date_of_birth",
                             event.target.value
                           )
                         }
-                        className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white pl-11 pr-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
+                        className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white pl-11 pr-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1]"
                       />
                     </div>
                   </div>
@@ -1093,17 +1122,15 @@ function Students() {
                       onChange={(event) =>
                         updateField("classroom", event.target.value)
                       }
-                      disabled={classroomsLoading || !form.grade}
+                      disabled={classroomsLoading || classrooms.length === 0}
                       className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1]"
                     >
                       <option value="">
-                        {!form.grade
-                          ? "Select grade first"
-                          : classroomsLoading
-                            ? "Loading classrooms..."
-                            : availableClassrooms.length === 0
-                              ? "No classrooms available"
-                              : "Select classroom"}
+                        {classroomsLoading
+                          ? "Loading classrooms..."
+                          : classrooms.length === 0
+                            ? "No assigned classrooms available"
+                            : "Awaiting classroom assignment"}
                       </option>
 
                       {availableClassrooms.map((classroom) => (
@@ -1111,13 +1138,15 @@ function Students() {
                           key={classroom.id}
                           value={classroom.id}
                         >
-                          {classroom.name} — {getGradeLabel(classroom.grade)}
+                          {classroom.name}
                         </option>
                       ))}
                     </select>
 
                     <p className="mt-1.5 text-[11px] text-[#8A9691]">
-                      Only classrooms matching the selected grade are shown.
+                      {isTeacher
+                        ? "Only your assigned classrooms matching this student's grade are available."
+                        : "Choose a classroom matching the student's grade."}
                     </p>
                   </div>
                 </div>
@@ -1181,7 +1210,7 @@ function Students() {
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || classroomsLoading}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
