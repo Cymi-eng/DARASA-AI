@@ -1,8 +1,6 @@
 
 from collections import defaultdict
 
-from django.contrib.auth.models import User
-
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -21,7 +19,7 @@ class AIAssistantView(APIView):
     - STUDENT: personalised learning progress and study guidance.
     - TEACHER: classroom, learner, competency and intervention insights.
 
-    The endpoint remains:
+    Endpoint:
         POST /api/ai/assistant/
     """
 
@@ -52,6 +50,23 @@ class AIAssistantView(APIView):
         student = self._get_student(user)
 
         if student:
+            if (
+                student.approval_status != "APPROVED"
+                or student.classroom_id is None
+            ):
+                return Response(
+                    {
+                        "success": False,
+                        "message": (
+                            "Your registration must be approved and "
+                            "you must be assigned to a classroom before "
+                            "you can use the DARASA-AI learning assistant."
+                        ),
+                        "approval_status": student.approval_status,
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             return self._handle_student_request(
                 message=message,
                 student=student,
@@ -217,9 +232,15 @@ class AIAssistantView(APIView):
 
         classroom_ids = [classroom.id for classroom in classrooms]
 
+        # Teachers only see approved students actually assigned
+        # to one of their assigned classrooms.
         students = list(
             Student.objects
-            .filter(classroom_id__in=classroom_ids)
+            .filter(
+                classroom_id__in=classroom_ids,
+                approval_status="APPROVED",
+                classroom__isnull=False,
+            )
             .select_related("school", "classroom", "user")
             .order_by("first_name", "last_name")
         )
@@ -300,11 +321,11 @@ class AIAssistantView(APIView):
 
         if not students:
             return (
-                f"Hi {teacher_name}! I couldn't find any learners "
-                "assigned to your classrooms yet. Once learners and "
-                "their classroom assignments are available, I can "
-                "analyse their competency progress and identify "
-                "learners who may need support."
+                f"Hi {teacher_name}! I couldn't find any approved "
+                "learners assigned to your classrooms yet. Once "
+                "learners are approved and assigned, I can analyse "
+                "their competency progress and identify learners "
+                "who may need support."
             )
 
         if not competencies:
@@ -324,10 +345,6 @@ class AIAssistantView(APIView):
         )
 
         normalized_message = message.lower()
-
-        # --------------------------------------------------------------
-        # LEARNERS NEEDING SUPPORT
-        # --------------------------------------------------------------
 
         if self._contains_any(
             normalized_message,
@@ -349,10 +366,6 @@ class AIAssistantView(APIView):
                 analysis,
             )
 
-        # --------------------------------------------------------------
-        # LEARNING AREAS
-        # --------------------------------------------------------------
-
         if self._contains_any(
             normalized_message,
             [
@@ -369,10 +382,6 @@ class AIAssistantView(APIView):
                 teacher_name,
                 analysis,
             )
-
-        # --------------------------------------------------------------
-        # MASTERY / PERFORMANCE / PROGRESS
-        # --------------------------------------------------------------
 
         if self._contains_any(
             normalized_message,
@@ -392,10 +401,6 @@ class AIAssistantView(APIView):
                 analysis,
             )
 
-        # --------------------------------------------------------------
-        # LESSON / TEACHING
-        # --------------------------------------------------------------
-
         if self._contains_any(
             normalized_message,
             [
@@ -414,10 +419,6 @@ class AIAssistantView(APIView):
                 analysis,
             )
 
-        # --------------------------------------------------------------
-        # CLASSROOM
-        # --------------------------------------------------------------
-
         if self._contains_any(
             normalized_message,
             [
@@ -434,10 +435,6 @@ class AIAssistantView(APIView):
                 students,
                 analysis,
             )
-
-        # --------------------------------------------------------------
-        # SPECIFIC SUBJECT
-        # --------------------------------------------------------------
 
         subject = self._find_subject(
             normalized_message,
