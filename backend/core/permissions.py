@@ -1,3 +1,4 @@
+
 from rest_framework.permissions import BasePermission
 
 
@@ -52,7 +53,6 @@ class IsSchoolAdmin(BasePermission):
     Allows only school administrators.
 
     Platform administrators are intentionally excluded here.
-    Platform-level and school-level responsibilities remain separate.
     """
 
     def has_permission(self, request, view):
@@ -116,6 +116,9 @@ class IsBursar(BasePermission):
 class IsStudent(BasePermission):
     """
     Allows authenticated students belonging to a school.
+
+    Pending and rejected students are intentionally allowed
+    so they can access their registration status.
     """
 
     def has_permission(self, request, view):
@@ -132,6 +135,44 @@ class IsStudent(BasePermission):
             and profile.role == "STUDENT"
             and profile.school_id is not None
         )
+
+
+class IsApprovedStudent(BasePermission):
+    """
+    Allows only approved students to access learning features.
+
+    Students with PENDING or REJECTED registration status
+    cannot access protected learning endpoints.
+    """
+
+    message = (
+        "Your registration must be approved before you can "
+        "access learning features."
+    )
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+
+        if request.user.is_superuser:
+            return True
+
+        profile = getattr(request.user, "profile", None)
+
+        if not profile or profile.role != "STUDENT":
+            return False
+
+        if profile.school_id is None:
+            return False
+
+        from .models import Student
+
+        return Student.objects.filter(
+            user=request.user,
+            school_id=profile.school_id,
+            approval_status="APPROVED",
+            classroom__isnull=False,
+        ).exists()
 
 
 class IsAdminOrTeacher(BasePermission):
