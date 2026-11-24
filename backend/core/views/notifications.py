@@ -6,7 +6,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
 
-from ..models import Notification
+from ..models import Notification, Student, Teacher
 from ..permissions import (
     IsAdminOrTeacher,
     IsPlatformAdmin,
@@ -20,16 +20,24 @@ class NotificationViewSet(SchoolScopedViewSet):
     queryset = Notification.objects.all()
     serializer_class = NotificationSerializer
 
-    def _is_student(self):
+    def _get_role(self):
         user = self.request.user
+
+        if user.is_superuser:
+            return "SUPERUSER"
+
         profile = getattr(user, "profile", None)
 
-        return (
-            user.is_authenticated
-            and not user.is_superuser
-            and profile is not None
-            and profile.role == "STUDENT"
-        )
+        if not profile:
+            return None
+
+        return str(profile.role).upper()
+
+    def _is_student(self):
+        return self._get_role() == "STUDENT"
+
+    def _is_teacher(self):
+        return self._get_role() == "TEACHER"
 
     def _is_global_announcement(self, notification):
         return (
@@ -44,19 +52,43 @@ class NotificationViewSet(SchoolScopedViewSet):
             or self.request.data.get("channel") == "IN_APP"
         )
 
+    def _get_teacher(self):
+        user = self.request.user
+        profile = getattr(user, "profile", None)
+
+        if not profile or not profile.school_id:
+            return None
+
+        return Teacher.objects.filter(
+            user=user,
+            school_id=profile.school_id,
+        ).first()
+
+    def _get_teacher_classroom_ids(self):
+        teacher = self._get_teacher()
+
+        if teacher is None:
+            return []
+
+        return list(
+            teacher.classrooms.filter(
+                school_id=teacher.school_id
+            ).values_list("id", flat=True)
+        )
+
     def get_permissions(self):
         if self._is_student():
             if self.request.method in SAFE_METHODS:
                 return [IsStudent()]
 
-        # Creating a global announcement requires platform-admin access.
+            return [IsAdminOrTeacher()]
+
         if (
             self.action == "create"
             and self._requests_global_announcement()
         ):
             return [IsPlatformAdmin()]
 
-        # Only platform admins may modify existing global announcements.
         if self.action in ("update", "partial_update", "destroy"):
             lookup_value = self.kwargs.get(
                 self.lookup_url_kwarg or self.lookup_field
@@ -83,53 +115,79 @@ class NotificationViewSet(SchoolScopedViewSet):
             "student",
             "student__user",
             "student__school",
+            "student__classroom",
         )
 
-        # School users can see their school's notifications and
-        # published platform-wide in-app announcements.
+        global_announcements = Q(
+            school__isnull=True,
+            recipient_type="ALL",
+            channel="IN_APP",
+            status="SENT",
+        )
+
         if school is not None:
             queryset = queryset.filter(
-                Q(school=school)
-                | Q(
-                    school__isnull=True,
-                    recipient_type="ALL",
-                    channel="IN_APP",
-                    status="SENT",
-                )
+                Q(school=school) | global_announcements
             )
+        elif not self.request.user.is_superuser:
+            return queryset.none()
 
         if self._is_student():
-            # Students see their own notifications plus published
-            # global announcements, never another learner's messages.
+            # Students only see their own notifications and
+            # published platform-wide announcements.
             queryset = queryset.filter(
                 Q(student__user=self.request.user)
-                | Q(
-                    school__isnull=True,
-                    recipient_type="ALL",
-                    channel="IN_APP",
-                    status="SENT",
-                )
+                | global_announcements
             )
+
+        elif self._is_teacher():
+            classroom_ids = self._get_teacher_classroom_ids()
+
+            if not classroom_ids:
+                return queryset.filter(
+                    global_announcements
+                ).order_by("-created_at", "-id")
+
+            # Teachers only see notifications linked to approved
+            # students in their assigned classrooms, plus
+            # published global announcements.
+            queryset = queryset.filter(
+                Q(
+                    school_id=school.id,
+                    student__school_id=school.id,
+                    student__classroom_id__in=classroom_ids,
+                    student__approval_status="APPROVED",
+                    student__classroom__isnull=False,
+                )
+                | global_announcements
+            )
+
         else:
+            # School administrators can filter notifications
+            # within their permitted school scope.
             student = self.request.query_params.get("student")
+
             if student:
                 queryset = queryset.filter(student_id=student)
 
             recipient_type = self.request.query_params.get(
                 "recipient_type"
             )
+
             if recipient_type:
                 queryset = queryset.filter(
                     recipient_type=recipient_type
                 )
 
             channel = self.request.query_params.get("channel")
+
             if channel:
                 queryset = queryset.filter(channel=channel)
 
             notification_status = self.request.query_params.get(
                 "status"
             )
+
             if notification_status:
                 queryset = queryset.filter(
                     status=notification_status
@@ -138,16 +196,19 @@ class NotificationViewSet(SchoolScopedViewSet):
         return queryset.order_by("-created_at", "-id")
 
     def perform_create(self, serializer):
+        user = self.request.user
+        profile = getattr(user, "profile", None)
+        role = self._get_role()
+
         is_global = self._requests_global_announcement()
 
         if is_global:
             if not (
-                self.request.user.is_superuser
-                or getattr(
-                    getattr(self.request.user, "profile", None),
-                    "role",
-                    None,
-                ) == "PLATFORM_ADMIN"
+                user.is_superuser
+                or (
+                    profile is not None
+                    and profile.role == "PLATFORM_ADMIN"
+                )
             ):
                 raise PermissionDenied(
                     "Only platform administrators can publish "
@@ -170,6 +231,39 @@ class NotificationViewSet(SchoolScopedViewSet):
         if school is None:
             raise PermissionDenied(
                 "A school must be associated with this notification."
+            )
+
+        student = serializer.validated_data.get("student")
+
+        if role == "TEACHER":
+            teacher = self._get_teacher()
+
+            if teacher is None:
+                raise PermissionDenied(
+                    "No teacher profile is linked to your account."
+                )
+
+            if student is None:
+                raise PermissionDenied(
+                    "Teachers must select a student from one of "
+                    "their assigned classrooms."
+                )
+
+            assigned_classroom_ids = self._get_teacher_classroom_ids()
+
+            if (
+                student.school_id != teacher.school_id
+                or student.classroom_id not in assigned_classroom_ids
+                or student.approval_status != "APPROVED"
+            ):
+                raise PermissionDenied(
+                    "You can only send notifications concerning "
+                    "approved students in your assigned classrooms."
+                )
+
+        elif role not in {"ADMIN", "SUPERUSER"}:
+            raise PermissionDenied(
+                "Your account cannot create school notifications."
             )
 
         serializer.save(school=school)
