@@ -1,3 +1,4 @@
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
@@ -145,10 +146,7 @@ class SchoolIsolationTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
         students = self.get_results(response)
 
@@ -157,15 +155,8 @@ class SchoolIsolationTests(DarasaAPITestCase):
             for student in students
         ]
 
-        self.assertIn(
-            self.student_a.id,
-            student_ids,
-        )
-
-        self.assertNotIn(
-            self.student_b.id,
-            student_ids,
-        )
+        self.assertIn(self.student_a.id, student_ids)
+        self.assertNotIn(self.student_b.id, student_ids)
 
     def test_user_cannot_access_student_from_another_school(self):
         self.authenticate(self.admin)
@@ -177,10 +168,7 @@ class SchoolIsolationTests(DarasaAPITestCase):
             )
         )
 
-        self.assertEqual(
-            response.status_code,
-            404,
-        )
+        self.assertEqual(response.status_code, 404)
 
     def test_user_cannot_create_student_for_another_school(self):
         self.authenticate(self.admin)
@@ -197,15 +185,8 @@ class SchoolIsolationTests(DarasaAPITestCase):
             format="json",
         )
 
-        self.assertEqual(
-            response.status_code,
-            400,
-        )
-
-        self.assertIn(
-            "school",
-            response.data,
-        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("school", response.data)
 
         self.assertEqual(
             Student.objects.filter(
@@ -224,10 +205,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
     def test_teacher_can_access_students(self):
         self.authenticate(self.teacher)
@@ -236,10 +214,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
     def test_bursar_can_access_fee_payments(self):
         self.authenticate(self.bursar)
@@ -248,10 +223,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("feepayment-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
     def test_teacher_cannot_access_fee_payments(self):
         self.authenticate(self.teacher)
@@ -260,10 +232,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("feepayment-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            403,
-        )
+        self.assertEqual(response.status_code, 403)
 
     def test_bursar_cannot_access_competencies(self):
         self.authenticate(self.bursar)
@@ -272,10 +241,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("competency-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            403,
-        )
+        self.assertEqual(response.status_code, 403)
 
     def test_teacher_cannot_manage_teachers(self):
         self.authenticate(self.teacher)
@@ -284,10 +250,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("teacher-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            403,
-        )
+        self.assertEqual(response.status_code, 403)
 
     def test_bursar_cannot_manage_teachers(self):
         self.authenticate(self.bursar)
@@ -296,10 +259,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("teacher-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            403,
-        )
+        self.assertEqual(response.status_code, 403)
 
     def test_admin_can_access_teachers(self):
         self.authenticate(self.admin)
@@ -308,10 +268,7 @@ class RoleAccessTests(DarasaAPITestCase):
             reverse("teacher-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
 
 class TeacherSecurityTests(DarasaAPITestCase):
@@ -323,10 +280,7 @@ class TeacherSecurityTests(DarasaAPITestCase):
             reverse("classroom-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
         classrooms = self.get_results(response)
 
@@ -335,20 +289,9 @@ class TeacherSecurityTests(DarasaAPITestCase):
             for classroom in classrooms
         ]
 
-        self.assertIn(
-            self.classroom_a.id,
-            classroom_ids,
-        )
-
-        self.assertNotIn(
-            self.classroom_a_two.id,
-            classroom_ids,
-        )
-
-        self.assertNotIn(
-            self.classroom_b.id,
-            classroom_ids,
-        )
+        self.assertIn(self.classroom_a.id, classroom_ids)
+        self.assertNotIn(self.classroom_a_two.id, classroom_ids)
+        self.assertNotIn(self.classroom_b.id, classroom_ids)
 
     def test_teacher_only_sees_students_in_assigned_classrooms(self):
         self.authenticate(self.teacher)
@@ -357,10 +300,35 @@ class TeacherSecurityTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
+        self.assertEqual(response.status_code, 200)
+
+        students = self.get_results(response)
+
+        student_ids = [
+            student["id"]
+            for student in students
+        ]
+
+        self.assertIn(self.student_a.id, student_ids)
+        self.assertNotIn(self.student_b.id, student_ids)
+
+    def test_teacher_can_see_unassigned_registered_students(self):
+        unassigned_student = Student.objects.create(
+            first_name="Alice",
+            last_name="Wanjiku",
+            admission_number="DARASA004",
+            grade="G1",
+            school=self.school_a,
+            classroom=None,
         )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.get(
+            reverse("student-list")
+        )
+
+        self.assertEqual(response.status_code, 200)
 
         students = self.get_results(response)
 
@@ -370,13 +338,96 @@ class TeacherSecurityTests(DarasaAPITestCase):
         ]
 
         self.assertIn(
-            self.student_a.id,
+            unassigned_student.id,
             student_ids,
         )
 
-        self.assertNotIn(
-            self.student_b.id,
-            student_ids,
+    def test_teacher_can_assign_registered_student_to_assigned_classroom(self):
+        unassigned_student = Student.objects.create(
+            first_name="Kevin",
+            last_name="Mwangi",
+            admission_number="DARASA005",
+            grade="G1",
+            school=self.school_a,
+            classroom=None,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.patch(
+            reverse(
+                "student-detail",
+                args=[unassigned_student.id],
+            ),
+            {
+                "classroom": self.classroom_a.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            200,
+            response.data,
+        )
+
+        unassigned_student.refresh_from_db()
+
+        self.assertEqual(
+            unassigned_student.classroom_id,
+            self.classroom_a.id,
+        )
+
+    def test_teacher_cannot_assign_student_to_unassigned_classroom(self):
+        unassigned_student = Student.objects.create(
+            first_name="Brian",
+            last_name="Otieno",
+            admission_number="DARASA006",
+            grade="G1",
+            school=self.school_a,
+            classroom=None,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.patch(
+            reverse(
+                "student-detail",
+                args=[unassigned_student.id],
+            ),
+            {
+                "classroom": self.classroom_a_two.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+        unassigned_student.refresh_from_db()
+
+        self.assertIsNone(unassigned_student.classroom_id)
+
+    def test_teacher_cannot_create_student_records(self):
+        self.authenticate(self.teacher)
+
+        response = self.client.post(
+            reverse("student-list"),
+            {
+                "first_name": "Peter",
+                "last_name": "Kamau",
+                "admission_number": "DARASA007",
+                "grade": "G1",
+                "classroom": self.classroom_a.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.assertFalse(
+            Student.objects.filter(
+                admission_number="DARASA007"
+            ).exists()
         )
 
     def test_teacher_cannot_create_classroom(self):
@@ -391,10 +442,7 @@ class TeacherSecurityTests(DarasaAPITestCase):
             format="json",
         )
 
-        self.assertEqual(
-            response.status_code,
-            403,
-        )
+        self.assertEqual(response.status_code, 403)
 
         self.assertFalse(
             ClassRoom.objects.filter(
@@ -412,16 +460,13 @@ class TeacherSecurityTests(DarasaAPITestCase):
             )
         )
 
-        self.assertEqual(
-            response.status_code,
-            404,
-        )
+        self.assertEqual(response.status_code, 404)
 
     def test_teacher_cannot_access_student_in_unassigned_classroom(self):
         student = Student.objects.create(
             first_name="Alice",
             last_name="Wanjiku",
-            admission_number="DARASA004",
+            admission_number="DARASA008",
             grade="G1",
             school=self.school_a,
             classroom=self.classroom_a_two,
@@ -436,95 +481,7 @@ class TeacherSecurityTests(DarasaAPITestCase):
             )
         )
 
-        self.assertEqual(
-            response.status_code,
-            404,
-        )
-
-    def test_teacher_can_create_student_in_assigned_classroom(self):
-        self.authenticate(self.teacher)
-
-        response = self.client.post(
-            reverse("student-list"),
-            {
-                "first_name": "Kevin",
-                "last_name": "Mwangi",
-                "admission_number": "DARASA005",
-                "grade": "G1",
-                "classroom": self.classroom_a.id,
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            201,
-        )
-
-        student = Student.objects.get(
-            admission_number="DARASA005"
-        )
-
-        self.assertEqual(
-            student.school_id,
-            self.school_a.id,
-        )
-
-        self.assertEqual(
-            student.classroom_id,
-            self.classroom_a.id,
-        )
-
-    def test_teacher_cannot_create_student_in_unassigned_classroom(self):
-        self.authenticate(self.teacher)
-
-        response = self.client.post(
-            reverse("student-list"),
-            {
-                "first_name": "Brian",
-                "last_name": "Otieno",
-                "admission_number": "DARASA006",
-                "grade": "G1",
-                "classroom": self.classroom_a_two.id,
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            400,
-        )
-
-        self.assertFalse(
-            Student.objects.filter(
-                admission_number="DARASA006"
-            ).exists()
-        )
-
-    def test_teacher_cannot_create_student_without_classroom(self):
-        self.authenticate(self.teacher)
-
-        response = self.client.post(
-            reverse("student-list"),
-            {
-                "first_name": "David",
-                "last_name": "Kimani",
-                "admission_number": "DARASA007",
-                "grade": "G1",
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            400,
-        )
-
-        self.assertFalse(
-            Student.objects.filter(
-                admission_number="DARASA007"
-            ).exists()
-        )
+        self.assertEqual(response.status_code, 404)
 
 
 class CrossSchoolSecurityTests(DarasaAPITestCase):
@@ -536,10 +493,7 @@ class CrossSchoolSecurityTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            200,
-        )
+        self.assertEqual(response.status_code, 200)
 
         students = self.get_results(response)
 
@@ -548,10 +502,7 @@ class CrossSchoolSecurityTests(DarasaAPITestCase):
             for student in students
         ]
 
-        self.assertNotIn(
-            self.student_a.id,
-            student_ids,
-        )
+        self.assertNotIn(self.student_a.id, student_ids)
 
     def test_school_b_admin_cannot_access_school_a_classroom(self):
         self.authenticate(self.other_school_admin)
@@ -563,10 +514,7 @@ class CrossSchoolSecurityTests(DarasaAPITestCase):
             )
         )
 
-        self.assertEqual(
-            response.status_code,
-            404,
-        )
+        self.assertEqual(response.status_code, 404)
 
     def test_school_b_admin_cannot_access_school_a_payment(self):
         self.authenticate(self.other_school_admin)
@@ -578,10 +526,7 @@ class CrossSchoolSecurityTests(DarasaAPITestCase):
             )
         )
 
-        self.assertEqual(
-            response.status_code,
-            404,
-        )
+        self.assertEqual(response.status_code, 404)
 
 
 class AuthenticationTests(DarasaAPITestCase):
@@ -591,17 +536,11 @@ class AuthenticationTests(DarasaAPITestCase):
             reverse("student-list")
         )
 
-        self.assertEqual(
-            response.status_code,
-            401,
-        )
+        self.assertEqual(response.status_code, 401)
 
     def test_unauthenticated_user_cannot_access_dashboard(self):
         response = self.client.get(
             reverse("dashboard")
         )
 
-        self.assertEqual(
-            response.status_code,
-            401,
-        )
+        self.assertEqual(response.status_code, 401)
