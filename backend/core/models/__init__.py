@@ -1,3 +1,4 @@
+
 from .school import School
 from .user_profile import UserProfile
 from .student import Student
@@ -6,6 +7,7 @@ from .teacher import Teacher
 from .competency import Competency
 from .fee_payment import FeePayment
 from .fee_ledger import FeeLedgerEntry
+from .fee_allocation import FeeAllocation
 from .notification import Notification
 
 
@@ -18,5 +20,6 @@ __all__ = [
     "Competency",
     "FeePayment",
     "FeeLedgerEntry",
+    "FeeAllocation",
     "Notification",
 ]
