@@ -1,5 +1,9 @@
+
+from django.db.models import Q
+
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
@@ -53,43 +57,39 @@ class StudentViewSet(SchoolScopedViewSet):
     def get_queryset(self):
         school = self.get_school()
 
-        queryset = Student.objects.all().select_related(
+        queryset = Student.objects.select_related(
             "user",
             "school",
             "classroom",
         )
 
         if school is not None:
-            queryset = queryset.filter(
-                school=school
-            )
+            queryset = queryset.filter(school=school)
 
         user = self.request.user
 
         if self._is_student():
-            queryset = queryset.filter(
-                user=user
-            )
+            queryset = queryset.filter(user=user)
 
         elif self._is_teacher():
-            # Teachers can only see students whose
-            # classroom is assigned to them.
+            # Teachers can see:
+            # 1. Students already assigned to their classrooms.
+            # 2. Students who have registered but are not
+            #    assigned to any classroom yet.
+            #
+            # Students assigned to another teacher's classroom
+            # remain hidden.
             queryset = queryset.filter(
-                classroom__teachers__user=user
+                Q(classroom__isnull=True)
+                | Q(classroom__teachers__user=user)
             ).distinct()
 
-        grade = self.request.query_params.get(
-            "grade"
-        )
+        grade = self.request.query_params.get("grade")
 
         if grade and not self._is_student():
-            queryset = queryset.filter(
-                grade=grade
-            )
+            queryset = queryset.filter(grade=grade)
 
-        classroom = self.request.query_params.get(
-            "classroom"
-        )
+        classroom = self.request.query_params.get("classroom")
 
         if classroom and not self._is_student():
             queryset = queryset.filter(
@@ -102,15 +102,68 @@ class StudentViewSet(SchoolScopedViewSet):
         )
 
     def perform_create(self, serializer):
+        # Students must create their own accounts through
+        # the public student registration process.
+        # Teachers must not create duplicate student records.
+        if self._is_teacher():
+            raise PermissionDenied(
+                "Students must register for their own accounts. "
+                "Teachers can manage existing student records."
+            )
+
         school = self.get_school()
 
-        if school is None:
+        if school is not None:
+            serializer.save(school=school)
+        else:
             serializer.save()
-            return
 
-        serializer.save(
-            school=school
-        )
+    def perform_update(self, serializer):
+        if self._is_teacher():
+            user = self.request.user
+            profile = getattr(user, "profile", None)
+
+            if not profile or not profile.school_id:
+                raise PermissionDenied(
+                    "Your teacher account is not associated "
+                    "with a school."
+                )
+
+            # The target classroom must be assigned to this teacher.
+            classroom = serializer.validated_data.get(
+                "classroom",
+                serializer.instance.classroom,
+            )
+
+            if classroom is not None:
+                if classroom.school_id != profile.school_id:
+                    raise PermissionDenied(
+                        "You cannot assign a student to "
+                        "another school's classroom."
+                    )
+
+                if not classroom.teachers.filter(
+                    user=user
+                ).exists():
+                    raise PermissionDenied(
+                        "You can only assign students to "
+                        "classrooms assigned to you."
+                    )
+
+                # Prevent assigning a student to a classroom
+                # belonging to a different grade.
+                grade = serializer.validated_data.get(
+                    "grade",
+                    serializer.instance.grade,
+                )
+
+                if classroom.grade != grade:
+                    raise PermissionDenied(
+                        "The classroom grade must match "
+                        "the student's grade."
+                    )
+
+        serializer.save()
 
     @action(
         detail=False,
