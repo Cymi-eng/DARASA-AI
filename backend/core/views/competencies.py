@@ -1,3 +1,4 @@
+
 from django.db.models import Count
 
 from rest_framework import status, viewsets
@@ -7,7 +8,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 from ..models import Competency, Student
-from ..permissions import IsAdminOrTeacher, IsStudent
+from ..permissions import IsAdminOrTeacher, IsApprovedStudent
 from ..serializers import CompetencySerializer
 from .base import SchoolScopedViewSet
 
@@ -16,13 +17,17 @@ class CompetencyViewSet(SchoolScopedViewSet):
     """
     CBC competency assessment API.
 
-    School administrators can access learners within
-    their school.
+    School administrators:
+        Can access learners within their school.
 
-    Teachers can only access learners in classrooms
-    assigned to them.
+    Teachers:
+        Can access learners in classrooms assigned to them.
 
-    Students can only read their own competency data.
+    Approved students:
+        Can only read their own competency data.
+
+    Pending and rejected students:
+        Cannot access competency records or learning summaries.
     """
 
     queryset = Competency.objects.all()
@@ -54,7 +59,7 @@ class CompetencyViewSet(SchoolScopedViewSet):
                 self.request.method in SAFE_METHODS
                 and self.action != "classroom_summary"
             ):
-                return [IsStudent()]
+                return [IsApprovedStudent()]
 
             return [IsAdminOrTeacher()]
 
@@ -75,7 +80,11 @@ class CompetencyViewSet(SchoolScopedViewSet):
         if not self._is_student():
             return True
 
-        return student.user_id == self.request.user.id
+        return (
+            student.user_id == self.request.user.id
+            and student.approval_status == "APPROVED"
+            and student.classroom_id is not None
+        )
 
     def _validate_student_access(self, student):
         school = self.get_school()
@@ -97,8 +106,9 @@ class CompetencyViewSet(SchoolScopedViewSet):
             raise ValidationError(
                 {
                     "student": (
-                        "Students can only access "
-                        "their own competency records."
+                        "Students can only access their own "
+                        "competency records after registration "
+                        "approval."
                     )
                 }
             )
@@ -144,7 +154,9 @@ class CompetencyViewSet(SchoolScopedViewSet):
 
         if self._is_student():
             queryset = queryset.filter(
-                student__user=self.request.user
+                student__user=self.request.user,
+                student__approval_status="APPROVED",
+                student__classroom__isnull=False,
             )
 
         elif self._is_teacher():
@@ -152,9 +164,7 @@ class CompetencyViewSet(SchoolScopedViewSet):
                 student__classroom__teachers__user=self.request.user
             ).distinct()
 
-        student = self.request.query_params.get(
-            "student"
-        )
+        student = self.request.query_params.get("student")
 
         if student and not self._is_student():
             queryset = queryset.filter(
@@ -170,9 +180,7 @@ class CompetencyViewSet(SchoolScopedViewSet):
                 learning_area=learning_area
             )
 
-        strand = self.request.query_params.get(
-            "strand"
-        )
+        strand = self.request.query_params.get("strand")
 
         if strand:
             queryset = queryset.filter(
@@ -582,12 +590,14 @@ class CompetencyViewSet(SchoolScopedViewSet):
                     }
                 )
 
+        first_student = students.first()
+
         return Response(
             {
                 "classroom": {
                     "id": classroom_id,
-                    "name": students.first().classroom.name,
-                    "grade": students.first().grade,
+                    "name": first_student.classroom.name,
+                    "grade": first_student.grade,
                 },
                 "total_students": students.count(),
                 "total_assessments": total_assessments,
