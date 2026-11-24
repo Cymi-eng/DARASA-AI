@@ -1,6 +1,7 @@
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -18,6 +19,7 @@ User = get_user_model()
 
 
 class DarasaAPITestCase(APITestCase):
+
     def setUp(self):
         self.school_a = School.objects.create(
             name="Darasa Academy",
@@ -130,9 +132,35 @@ class DarasaAPITestCase(APITestCase):
         )
 
     def get_results(self, response):
-        return response.data.get(
-            "results",
-            response.data,
+        """
+        Supports both paginated and unpaginated DRF responses.
+        """
+        data = response.data
+
+        if isinstance(data, list):
+            return data
+
+        if isinstance(data, dict):
+            return data.get("results", data)
+
+        return data
+
+    def create_pending_student(
+        self,
+        admission_number,
+        classroom=None,
+        first_name="Pending",
+        last_name="Student",
+    ):
+        return Student.objects.create(
+            first_name=first_name,
+            last_name=last_name,
+            admission_number=admission_number,
+            grade="G1",
+            school=self.school_a,
+            classroom=None,
+            requested_classroom=classroom,
+            approval_status="PENDING",
         )
 
 
@@ -311,13 +339,72 @@ class TeacherSecurityTests(DarasaAPITestCase):
         self.assertIn(self.student_a.id, student_ids)
         self.assertNotIn(self.student_b.id, student_ids)
 
-    def test_teacher_can_see_unassigned_registered_students(self):
-        unassigned_student = Student.objects.create(
+    def test_teacher_can_see_pending_request_for_assigned_classroom(self):
+        pending_student = self.create_pending_student(
+            "DARASA004",
+            classroom=self.classroom_a,
             first_name="Alice",
             last_name="Wanjiku",
-            admission_number="DARASA004",
-            grade="G1",
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.get(
+            reverse("student-pending-approvals")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        students = self.get_results(response)
+
+        student_ids = [
+            student["id"]
+            for student in students
+        ]
+
+        self.assertIn(pending_student.id, student_ids)
+
+    def test_teacher_cannot_see_pending_request_for_another_classroom(self):
+        other_teacher = self.create_user(
+            "teacher_b",
+            "TEACHER",
+            self.school_a,
+        )
+
+        other_teacher_record = Teacher.objects.create(
+            user=other_teacher,
             school=self.school_a,
+        )
+
+        other_teacher_record.classrooms.add(
+            self.classroom_a_two
+        )
+
+        pending_student = self.create_pending_student(
+            "DARASA009",
+            classroom=self.classroom_a_two,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.get(
+            reverse("student-pending-approvals")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        students = self.get_results(response)
+
+        student_ids = [
+            student["id"]
+            for student in students
+        ]
+
+        self.assertNotIn(pending_student.id, student_ids)
+
+    def test_teacher_cannot_see_student_with_no_classroom_request(self):
+        unassigned_student = self.create_pending_student(
+            "DARASA010",
             classroom=None,
         )
 
@@ -336,27 +423,69 @@ class TeacherSecurityTests(DarasaAPITestCase):
             for student in students
         ]
 
-        self.assertIn(unassigned_student.id, student_ids)
+        self.assertNotIn(unassigned_student.id, student_ids)
 
-    def test_teacher_can_assign_registered_student_to_assigned_classroom(self):
-        unassigned_student = Student.objects.create(
+    def test_teacher_can_approve_registration_for_assigned_classroom(self):
+        pending_student = self.create_pending_student(
+            "DARASA005",
+            classroom=self.classroom_a,
             first_name="Kevin",
             last_name="Mwangi",
-            admission_number="DARASA005",
-            grade="G1",
-            school=self.school_a,
-            classroom=None,
         )
 
         self.authenticate(self.teacher)
 
-        response = self.client.patch(
+        response = self.client.post(
             reverse(
-                "student-detail",
-                args=[unassigned_student.id],
+                "student-approve",
+                args=[pending_student.id],
+            ),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            200,
+            response.data,
+        )
+
+        pending_student.refresh_from_db()
+
+        self.assertEqual(
+            pending_student.classroom_id,
+            self.classroom_a.id,
+        )
+
+        self.assertEqual(
+            pending_student.approval_status,
+            "APPROVED",
+        )
+
+        self.assertEqual(
+            pending_student.reviewed_by_id,
+            self.teacher.id,
+        )
+
+        self.assertIsNotNone(
+            pending_student.reviewed_at
+        )
+
+    def test_teacher_can_reject_registration_for_assigned_classroom(self):
+        pending_student = self.create_pending_student(
+            "DARASA011",
+            classroom=self.classroom_a,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.post(
+            reverse(
+                "student-reject",
+                args=[pending_student.id],
             ),
             {
-                "classroom": self.classroom_a.id,
+                "reason": "Please verify your admission details."
             },
             format="json",
         )
@@ -367,21 +496,101 @@ class TeacherSecurityTests(DarasaAPITestCase):
             response.data,
         )
 
-        unassigned_student.refresh_from_db()
+        pending_student.refresh_from_db()
 
         self.assertEqual(
-            unassigned_student.classroom_id,
-            self.classroom_a.id,
+            pending_student.approval_status,
+            "REJECTED",
         )
 
-    def test_teacher_cannot_assign_student_to_unassigned_classroom(self):
-        unassigned_student = Student.objects.create(
-            first_name="Brian",
-            last_name="Otieno",
-            admission_number="DARASA006",
-            grade="G1",
+        self.assertIsNone(
+            pending_student.classroom_id
+        )
+
+        self.assertEqual(
+            pending_student.rejection_reason,
+            "Please verify your admission details.",
+        )
+
+    def test_teacher_cannot_approve_another_teachers_registration(self):
+        other_teacher = self.create_user(
+            "teacher_c",
+            "TEACHER",
+            self.school_a,
+        )
+
+        other_teacher_record = Teacher.objects.create(
+            user=other_teacher,
             school=self.school_a,
+        )
+
+        other_teacher_record.classrooms.add(
+            self.classroom_a_two
+        )
+
+        pending_student = self.create_pending_student(
+            "DARASA012",
+            classroom=self.classroom_a_two,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.post(
+            reverse(
+                "student-approve",
+                args=[pending_student.id],
+            ),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+        pending_student.refresh_from_db()
+
+        self.assertEqual(
+            pending_student.approval_status,
+            "PENDING",
+        )
+
+        self.assertIsNone(
+            pending_student.classroom_id
+        )
+
+    def test_teacher_cannot_approve_request_without_requested_classroom(self):
+        pending_student = self.create_pending_student(
+            "DARASA013",
             classroom=None,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.post(
+            reverse(
+                "student-approve",
+                args=[pending_student.id],
+            ),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+        pending_student.refresh_from_db()
+
+        self.assertEqual(
+            pending_student.approval_status,
+            "PENDING",
+        )
+
+        self.assertIsNone(
+            pending_student.classroom_id
+        )
+
+    def test_teacher_cannot_assign_student_through_ordinary_update(self):
+        pending_student = self.create_pending_student(
+            "DARASA006",
+            classroom=self.classroom_a,
         )
 
         self.authenticate(self.teacher)
@@ -389,7 +598,39 @@ class TeacherSecurityTests(DarasaAPITestCase):
         response = self.client.patch(
             reverse(
                 "student-detail",
-                args=[unassigned_student.id],
+                args=[pending_student.id],
+            ),
+            {
+                "classroom": self.classroom_a.id,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        pending_student.refresh_from_db()
+
+        self.assertIsNone(
+            pending_student.classroom_id
+        )
+
+        self.assertEqual(
+            pending_student.approval_status,
+            "PENDING",
+        )
+
+    def test_teacher_cannot_assign_student_to_unassigned_classroom(self):
+        pending_student = self.create_pending_student(
+            "DARASA014",
+            classroom=self.classroom_a,
+        )
+
+        self.authenticate(self.teacher)
+
+        response = self.client.patch(
+            reverse(
+                "student-detail",
+                args=[pending_student.id],
             ),
             {
                 "classroom": self.classroom_a_two.id,
@@ -399,9 +640,16 @@ class TeacherSecurityTests(DarasaAPITestCase):
 
         self.assertEqual(response.status_code, 403)
 
-        unassigned_student.refresh_from_db()
+        pending_student.refresh_from_db()
 
-        self.assertIsNone(unassigned_student.classroom_id)
+        self.assertIsNone(
+            pending_student.classroom_id
+        )
+
+        self.assertEqual(
+            pending_student.approval_status,
+            "PENDING",
+        )
 
     def test_teacher_cannot_create_student_records(self):
         self.authenticate(self.teacher)
