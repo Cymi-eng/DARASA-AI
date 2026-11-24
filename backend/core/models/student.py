@@ -1,3 +1,4 @@
+
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -14,6 +15,12 @@ class Student(models.Model):
         ("G4", "Grade 4"),
         ("G5", "Grade 5"),
         ("G6", "Grade 6"),
+    ]
+
+    APPROVAL_STATUS_CHOICES = [
+        ("PENDING", "Pending Approval"),
+        ("APPROVED", "Approved"),
+        ("REJECTED", "Rejected"),
     ]
 
     user = models.OneToOneField(
@@ -65,11 +72,47 @@ class Student(models.Model):
         blank=True,
     )
 
+    # The classroom selected by the student during registration.
+    # This is only a request until a teacher approves it.
+    requested_classroom = models.ForeignKey(
+        "ClassRoom",
+        on_delete=models.SET_NULL,
+        related_name="registration_requests",
+        null=True,
+        blank=True,
+    )
+
+    # The actual classroom assignment.
+    # This is populated after teacher approval.
     classroom = models.ForeignKey(
         "ClassRoom",
         on_delete=models.SET_NULL,
         related_name="students",
         null=True,
+        blank=True,
+    )
+
+    approval_status = models.CharField(
+        max_length=10,
+        choices=APPROVAL_STATUS_CHOICES,
+        default="APPROVED",
+        db_index=True,
+    )
+
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_student_registrations",
+        null=True,
+        blank=True,
+    )
+
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    rejection_reason = models.TextField(
         blank=True,
     )
 
