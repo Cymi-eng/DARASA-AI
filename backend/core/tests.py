@@ -6,7 +6,6 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import (
     ClassRoom,
-    Competency,
     FeePayment,
     School,
     Student,
@@ -337,10 +336,7 @@ class TeacherSecurityTests(DarasaAPITestCase):
             for student in students
         ]
 
-        self.assertIn(
-            unassigned_student.id,
-            student_ids,
-        )
+        self.assertIn(unassigned_student.id, student_ids)
 
     def test_teacher_can_assign_registered_student_to_assigned_classroom(self):
         unassigned_student = Student.objects.create(
@@ -401,7 +397,7 @@ class TeacherSecurityTests(DarasaAPITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 403)
 
         unassigned_student.refresh_from_db()
 
