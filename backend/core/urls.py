@@ -18,6 +18,7 @@ from .views import (
     DashboardViewSet,
 )
 
+from .views.fee_allocations import FeeAllocationViewSet
 from .views.role_ai_assistant import RoleAIAssistantView
 
 
@@ -57,6 +58,12 @@ router.register(
 router.register(
     r"fee-payments",
     FeePaymentViewSet,
+)
+
+router.register(
+    r"fee-allocations",
+    FeeAllocationViewSet,
+    basename="fee-allocation",
 )
 
 
