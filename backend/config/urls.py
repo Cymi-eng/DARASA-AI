@@ -23,6 +23,7 @@ from core.views import (
     AIAssistantView,
 )
 
+from core.views.fee_allocations import FeeAllocationViewSet
 from core.views.mpesa import mpesa_callback
 from core.views.role_ai_assistant import RoleAIAssistantView
 from core.views.student_registration import StudentRegistrationView
@@ -64,6 +65,12 @@ router.register(
 router.register(
     r"fee-payments",
     FeePaymentViewSet,
+)
+
+router.register(
+    r"fee-allocations",
+    FeeAllocationViewSet,
+    basename="fee-allocation",
 )
 
 router.register(
