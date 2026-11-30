@@ -26,8 +26,16 @@ from core.views import (
 from core.views.fee_allocations import FeeAllocationViewSet
 from core.views.mpesa import mpesa_callback
 from core.views.role_ai_assistant import RoleAIAssistantView
-from core.views.student_registration import StudentRegistrationView
 
+from core.views.student_registration import (
+    StudentRegistrationView,
+    StudentRegistrationClassroomsView,
+)
+
+
+# =====================================================
+# API ROUTER
+# =====================================================
 
 router = DefaultRouter()
 
@@ -90,55 +98,97 @@ router.register(
 )
 
 
-urlpatterns = [
-    path("admin/", admin.site.urls),
+# =====================================================
+# MAIN URL PATTERNS
+# =====================================================
 
-    # Student self-registration
+urlpatterns = [
+    path(
+        "admin/",
+        admin.site.urls,
+    ),
+
+    # -------------------------------------------------
+    # PUBLIC STUDENT REGISTRATION
+    # -------------------------------------------------
+
+    # Main student registration endpoint
+    path(
+        "api/auth/student-register/",
+        StudentRegistrationView.as_view(),
+        name="student_register",
+    ),
+
+    # Public classroom list for student registration
+    path(
+        "api/auth/registration-classrooms/",
+        StudentRegistrationClassroomsView.as_view(),
+        name="registration_classrooms",
+    ),
+
+    # Legacy student registration URL (preserved)
     path(
         "api/auth/register/student/",
         StudentRegistrationView.as_view(),
         name="student-registration",
     ),
 
-    # JWT Authentication
+    # -------------------------------------------------
+    # JWT AUTHENTICATION
+    # -------------------------------------------------
+
     path(
         "api/auth/token/",
         TokenObtainPairView.as_view(),
         name="token_obtain_pair",
     ),
+
     path(
         "api/auth/token/refresh/",
         TokenRefreshView.as_view(),
         name="token_refresh",
     ),
 
-    # Dashboard
+    # -------------------------------------------------
+    # DASHBOARD
+    # -------------------------------------------------
+
     path(
         "api/dashboard/",
         DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
     ),
 
-    # DARASA-AI Assistant
+    # -------------------------------------------------
+    # DARASA-AI ASSISTANT
+    # -------------------------------------------------
+
     path(
         "api/ai/assistant/",
         AIAssistantView.as_view(),
         name="ai_assistant",
     ),
+
     path(
         "api/ai/role-assistant/",
         RoleAIAssistantView.as_view(),
         name="role_ai_assistant",
     ),
 
-    # M-Pesa callback
+    # -------------------------------------------------
+    # M-PESA CALLBACK
+    # -------------------------------------------------
+
     path(
         "api/mpesa/callback/",
         mpesa_callback,
         name="mpesa_callback",
     ),
 
-    # Main API routes
+    # -------------------------------------------------
+    # MAIN API ROUTES
+    # -------------------------------------------------
+
     path(
         "api/",
         include(router.urls),

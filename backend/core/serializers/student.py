@@ -1,3 +1,4 @@
+
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
@@ -40,6 +41,11 @@ class StudentSerializer(serializers.ModelSerializer):
             "guardian_phone",
             "school",
             "classroom",
+            "requested_classroom",
+            "approval_status",
+            "rejection_reason",
+            "reviewed_by",
+            "reviewed_at",
             "account_username",
             "account_password",
             "has_account",
@@ -47,6 +53,10 @@ class StudentSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "user",
+            "approval_status",
+            "rejection_reason",
+            "reviewed_by",
+            "reviewed_at",
             "has_account",
         ]
 
@@ -69,13 +79,8 @@ class StudentSerializer(serializers.ModelSerializer):
                 "Your account is not configured correctly."
             )
 
-        account_username = attrs.get(
-            "account_username"
-        )
-
-        account_password = attrs.get(
-            "account_password"
-        )
+        account_username = attrs.get("account_username")
+        account_password = attrs.get("account_password")
 
         if account_username == "":
             account_username = None
@@ -85,8 +90,6 @@ class StudentSerializer(serializers.ModelSerializer):
             account_password = None
             attrs["account_password"] = None
 
-        # Only school administrators can create or modify
-        # student login accounts.
         account_fields_supplied = (
             account_username is not None
             or account_password is not None
@@ -97,62 +100,32 @@ class StudentSerializer(serializers.ModelSerializer):
                 not user.is_superuser
                 and profile.role != UserProfile.ADMIN
             ):
-                raise serializers.ValidationError(
-                    {
-                        "account_username": (
-                            "Only school administrators can manage "
-                            "student login accounts."
-                        )
-                    }
-                )
+                raise serializers.ValidationError({
+                    "account_username": (
+                        "Only school administrators can manage "
+                        "student login accounts."
+                    )
+                })
 
         instance = self.instance
 
-        # Creating a new student account.
-        if instance is None:
+        if instance is None or instance.user_id is None:
             if account_username and not account_password:
-                raise serializers.ValidationError(
-                    {
-                        "account_password": (
-                            "A password is required when creating "
-                            "a student account."
-                        )
-                    }
-                )
+                raise serializers.ValidationError({
+                    "account_password": (
+                        "A password is required when creating "
+                        "a student account."
+                    )
+                })
 
             if account_password and not account_username:
-                raise serializers.ValidationError(
-                    {
-                        "account_username": (
-                            "A username is required when creating "
-                            "a student account."
-                        )
-                    }
-                )
+                raise serializers.ValidationError({
+                    "account_username": (
+                        "A username is required when creating "
+                        "a student account."
+                    )
+                })
 
-        # Adding an account to an existing student.
-        elif instance.user_id is None:
-            if account_username and not account_password:
-                raise serializers.ValidationError(
-                    {
-                        "account_password": (
-                            "A password is required when creating "
-                            "a student account."
-                        )
-                    }
-                )
-
-            if account_password and not account_username:
-                raise serializers.ValidationError(
-                    {
-                        "account_username": (
-                            "A username is required when creating "
-                            "a student account."
-                        )
-                    }
-                )
-
-        # Check username uniqueness.
         if account_username:
             existing_user = User.objects.filter(
                 username=account_username
@@ -164,19 +137,12 @@ class StudentSerializer(serializers.ModelSerializer):
                 )
 
             if existing_user.exists():
-                raise serializers.ValidationError(
-                    {
-                        "account_username": (
-                            "This username is already in use."
-                        )
-                    }
-                )
+                raise serializers.ValidationError({
+                    "account_username": (
+                        "This username is already in use."
+                    )
+                })
 
-        # ---------------------------------------------------------
-        # SCHOOL ISOLATION
-        # ---------------------------------------------------------
-        # A school administrator may only create/update students
-        # belonging to their own school.
         supplied_school = attrs.get("school")
 
         if (
@@ -185,58 +151,31 @@ class StudentSerializer(serializers.ModelSerializer):
             and profile.role != UserProfile.STUDENT
             and profile.school_id != supplied_school.id
         ):
-            raise serializers.ValidationError(
-                {
-                    "school": (
-                        "You cannot create or manage a student "
-                        "from another school."
+            raise serializers.ValidationError({
+                "school": (
+                    "You cannot create or manage a student "
+                    "from another school."
+                )
+            })
+
+        # Teachers cannot manually assign or change classrooms.
+        # Classroom placement happens through the approval action.
+        if not user.is_superuser and profile.role == UserProfile.TEACHER:
+            if "classroom" in attrs:
+                raise serializers.ValidationError({
+                    "classroom": (
+                        "Teachers must use the student approval "
+                        "action to confirm classroom placement."
                     )
-                }
-            )
+                })
 
-        # ---------------------------------------------------------
-        # TEACHER CLASSROOM SECURITY
-        # ---------------------------------------------------------
-        # Teachers may create students only inside classrooms
-        # assigned to them.
-        if (
-            not user.is_superuser
-            and profile.role == UserProfile.TEACHER
-            and instance is None
-        ):
-            classroom = attrs.get("classroom")
-
-            if classroom is None:
-                raise serializers.ValidationError(
-                    {
-                        "classroom": (
-                            "A teacher must assign the student "
-                            "to a classroom."
-                        )
-                    }
-                )
-
-            if classroom.school_id != profile.school_id:
-                raise serializers.ValidationError(
-                    {
-                        "classroom": (
-                            "You cannot create a student in "
-                            "another school's classroom."
-                        )
-                    }
-                )
-
-            if not classroom.teachers.filter(
-                user=user
-            ).exists():
-                raise serializers.ValidationError(
-                    {
-                        "classroom": (
-                            "You can only create students in "
-                            "classrooms assigned to you."
-                        )
-                    }
-                )
+            if "requested_classroom" in attrs:
+                raise serializers.ValidationError({
+                    "requested_classroom": (
+                        "Teachers cannot change a student's "
+                        "requested classroom."
+                    )
+                })
 
         return attrs
 
@@ -251,9 +190,7 @@ class StudentSerializer(serializers.ModelSerializer):
             None,
         )
 
-        student = Student.objects.create(
-            **validated_data
-        )
+        student = Student.objects.create(**validated_data)
 
         if account_username and account_password:
             user = User.objects.create_user(
@@ -270,9 +207,7 @@ class StudentSerializer(serializers.ModelSerializer):
             )
 
             student.user = user
-            student.save(
-                update_fields=["user"]
-            )
+            student.save(update_fields=["user"])
 
         return student
 
@@ -288,11 +223,7 @@ class StudentSerializer(serializers.ModelSerializer):
         )
 
         for attr, value in validated_data.items():
-            setattr(
-                instance,
-                attr,
-                value,
-            )
+            setattr(instance, attr, value)
 
         instance.save()
 
@@ -307,20 +238,13 @@ class StudentSerializer(serializers.ModelSerializer):
 
             user.first_name = instance.first_name
             user.last_name = instance.last_name
-
             user.save()
 
-            profile = getattr(
-                user,
-                "profile",
-                None,
-            )
+            profile = getattr(user, "profile", None)
 
             if profile is not None:
                 profile.school = instance.school
-                profile.save(
-                    update_fields=["school"]
-                )
+                profile.save(update_fields=["school"])
 
         elif account_username and account_password:
             user = User.objects.create_user(
@@ -337,9 +261,7 @@ class StudentSerializer(serializers.ModelSerializer):
             )
 
             instance.user = user
-            instance.save(
-                update_fields=["user"]
-            )
+            instance.save(update_fields=["user"])
 
         return instance
 

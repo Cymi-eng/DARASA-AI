@@ -9,7 +9,7 @@ from ..models.classroom import ClassRoom
 User = get_user_model()
 
 # The single school used by DARASA-AI.
-DEFAULT_SCHOOL_ID = 2
+DEFAULT_SCHOOL_ID = 1
 
 
 class StudentRegistrationSerializer(serializers.Serializer):

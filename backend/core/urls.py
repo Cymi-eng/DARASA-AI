@@ -8,7 +8,6 @@ from rest_framework_simplejwt.views import (
 
 from .views import (
     UserAccountViewSet,
-    StudentRegistrationView,
     StudentViewSet,
     CompetencyViewSet,
     SchoolViewSet,
@@ -18,10 +17,16 @@ from .views import (
     DashboardViewSet,
 )
 
+from .views.student_registration import (
+    StudentRegistrationClassroomsView,
+    StudentRegistrationView,
+)
+
 from .views.fee_allocations import FeeAllocationViewSet
 from .views.role_ai_assistant import RoleAIAssistantView
 
 
+# API Router
 router = DefaultRouter()
 
 router.register(
@@ -67,7 +72,9 @@ router.register(
 )
 
 
+# API URL Patterns
 urlpatterns = [
+    # Authentication
     path(
         "auth/token/",
         TokenObtainPairView.as_view(),
@@ -80,20 +87,28 @@ urlpatterns = [
         name="token_refresh",
     ),
 
+    # Public student registration
     path(
         "auth/student-register/",
         StudentRegistrationView.as_view(),
         name="student_register",
     ),
 
+    # Public classroom list for student registration
+    path(
+        "auth/registration-classrooms/",
+        StudentRegistrationClassroomsView.as_view(),
+        name="registration_classrooms",
+    ),
+
+    # Dashboard
     path(
         "dashboard/",
-        DashboardViewSet.as_view(
-            {"get": "list"}
-        ),
+        DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
     ),
 
+    # AI Assistant
     path(
         "ai/role-assistant/",
         RoleAIAssistantView.as_view(),
@@ -101,4 +116,5 @@ urlpatterns = [
     ),
 ]
 
+# ViewSet routes
 urlpatterns += router.urls
