@@ -243,7 +243,7 @@ function Teachers() {
       if (editingTeacher) {
         if (!editingTeacher.user?.id) {
           throw new Error(
-            "This teacher does not have a linked login account. A login account must be created for this teacher first."
+            "This teacher does not have a linked login account."
           );
         }
 
@@ -283,35 +283,28 @@ function Teachers() {
         return;
       }
 
-      const userResponse = await api.post("/users/", {
+      if (!form.username.trim()) {
+        throw new Error("Enter a username for the teacher.");
+      }
+
+      if (!form.first_name.trim() || !form.last_name.trim()) {
+        throw new Error("Enter the teacher's first and last names.");
+      }
+
+      if (!form.password || form.password.length < 8) {
+        throw new Error(
+          "The temporary password must contain at least 8 characters."
+        );
+      }
+
+      // The dedicated teacher endpoint provisions the login account,
+      // school profile, teacher record and classroom assignments.
+      await api.post("/teachers/", {
         username: form.username.trim(),
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim(),
         password: form.password,
-        role: "TEACHER",
-      });
-
-      const createdUser = userResponse.data;
-
-      const teachersResponse = await api.get("/teachers/");
-      const updatedTeachers = getResults(teachersResponse.data);
-
-      const createdTeacher = updatedTeachers.find((teacher) => {
-        if (typeof teacher.user === "object" && teacher.user) {
-          return teacher.user.id === createdUser.id;
-        }
-
-        return teacher.user === createdUser.id;
-      });
-
-      if (!createdTeacher) {
-        throw new Error(
-          "Teacher account was created, but the teacher profile could not be found."
-        );
-      }
-
-      await api.patch(`/teachers/${createdTeacher.id}/`, {
         phone: form.phone.trim(),
         classrooms: form.classrooms,
       });

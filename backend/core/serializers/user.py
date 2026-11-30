@@ -347,6 +347,29 @@ class TeacherSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    username = serializers.CharField(
+        write_only=True
+    )
+
+    first_name = serializers.CharField(
+        write_only=True
+    )
+
+    last_name = serializers.CharField(
+        write_only=True
+    )
+
+    email = serializers.EmailField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+    )
+
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+    )
+
     classrooms = serializers.PrimaryKeyRelatedField(
         many=True,
         queryset=ClassRoom.objects.all(),
@@ -359,6 +382,11 @@ class TeacherSerializer(serializers.ModelSerializer):
             "id",
             "user",
             "school",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "password",
             "phone",
             "classrooms",
         ]
@@ -367,3 +395,99 @@ class TeacherSerializer(serializers.ModelSerializer):
             "user",
             "school",
         ]
+
+    def validate_username(self, value):
+        username = value.strip()
+
+        if not username:
+            raise serializers.ValidationError(
+                "Username cannot be empty."
+            )
+
+        if User.objects.filter(
+            username__iexact=username
+        ).exists():
+            raise serializers.ValidationError(
+                "This username is already in use."
+            )
+
+        return username
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
+    def validate_classrooms(self, classrooms):
+        request = self.context.get("request")
+
+        if not request:
+            return classrooms
+
+        profile = getattr(
+            request.user,
+            "profile",
+            None,
+        )
+
+        school_id = (
+            profile.school_id
+            if profile
+            else None
+        )
+
+        if school_id:
+            for classroom in classrooms:
+                if classroom.school_id != school_id:
+                    raise serializers.ValidationError(
+                        "You can only assign classrooms "
+                        "from your own school."
+                    )
+
+        return classrooms
+
+    @transaction.atomic
+    def create(self, validated_data):
+        classrooms = validated_data.pop(
+            "classrooms",
+            [],
+        )
+
+        phone = validated_data.pop(
+            "phone",
+            "",
+        )
+
+        account_data = {
+            "username": validated_data.pop("username"),
+            "first_name": validated_data.pop("first_name"),
+            "last_name": validated_data.pop("last_name"),
+            "email": validated_data.pop("email", ""),
+            "password": validated_data.pop("password"),
+            "role": UserProfile.TEACHER,
+        }
+
+        account_serializer = UserAccountSerializer(
+            data=account_data,
+            context=self.context,
+        )
+
+        account_serializer.is_valid(
+            raise_exception=True
+        )
+
+        user = account_serializer.save()
+
+        teacher = Teacher.objects.get(
+            user=user
+        )
+
+        teacher.phone = phone
+
+        if validated_data.get("school"):
+            teacher.school = validated_data["school"]
+
+        teacher.save()
+
+        teacher.classrooms.set(classrooms)
+
+        return teacher
