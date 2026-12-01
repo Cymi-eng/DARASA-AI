@@ -1,5 +1,7 @@
 
+from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
 
 from ..models import Teacher
 from ..permissions import IsSchoolAdmin
@@ -9,12 +11,11 @@ from .base import SchoolScopedViewSet
 
 class TeacherViewSet(SchoolScopedViewSet):
     """
-    Teacher management API.
+    Manage existing teacher accounts.
 
-    School administrators can manage teachers belonging
-    to their own school.
-
-    Platform superusers retain cross-school access.
+    New teacher accounts must be created through email invitations.
+    School administrators can update teacher details and classroom
+    assignments within their own school.
     """
 
     queryset = Teacher.objects.all()
@@ -27,15 +28,12 @@ class TeacherViewSet(SchoolScopedViewSet):
     def get_queryset(self):
         school = self.get_school()
 
-        queryset = Teacher.objects.select_related(
-            "user",
-            "school",
-        ).prefetch_related(
-            "classrooms",
+        queryset = (
+            Teacher.objects
+            .select_related("user", "school")
+            .prefetch_related("classrooms")
         )
 
-        # Only platform superusers may access records
-        # across multiple schools.
         if self.request.user.is_superuser:
             return queryset.order_by(
                 "user__first_name",
@@ -46,26 +44,27 @@ class TeacherViewSet(SchoolScopedViewSet):
             return queryset.none()
 
         return queryset.filter(
-            school=school,
+            school=school
         ).order_by(
             "user__first_name",
             "user__last_name",
         )
 
+    def create(self, request, *args, **kwargs):
+        return Response(
+            {
+                "detail": (
+                    "Direct teacher account creation is disabled. "
+                    "Create teachers through email invitations."
+                )
+            },
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
     def perform_create(self, serializer):
-        user = self.request.user
-        school = self.get_school()
-
-        if user.is_superuser:
-            serializer.save()
-            return
-
-        if school is None:
-            raise PermissionDenied(
-                "Your administrator account is not linked to a school."
-            )
-
-        serializer.save(school=school)
+        raise PermissionDenied(
+            "Teacher accounts must be created through email invitations."
+        )
 
     def perform_update(self, serializer):
         user = self.request.user

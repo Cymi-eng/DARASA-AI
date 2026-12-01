@@ -7,6 +7,11 @@ from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
 )
+from core.views.staff_invitations import (
+    StaffInvitationListCreateView,
+    StaffInvitationActionView,
+    TeacherActivationView,
+)
 
 from core.views import (
     UserAccountViewSet,
@@ -118,6 +123,22 @@ urlpatterns = [
         StudentRegistrationView.as_view(),
         name="student_register",
     ),
+
+    path(
+    "api/teacher-invitations/",
+    StaffInvitationListCreateView.as_view(),
+    name="teacher-invitations",
+),
+path(
+    "api/teacher-invitations/<int:pk>/<str:action>/",
+    StaffInvitationActionView.as_view(),
+    name="teacher-invitation-action",
+),
+path(
+    "api/auth/teacher-activate/<str:token>/",
+    TeacherActivationView.as_view(),
+    name="teacher-activate",
+),
 
     # Public classroom list for student registration
     path(
