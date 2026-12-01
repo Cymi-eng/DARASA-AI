@@ -76,6 +76,16 @@ function getClassroomId(student) {
   return String(student.classroom);
 }
 
+function getRequestedClassroomId(student) {
+  if (!student?.requested_classroom) return "";
+
+  if (typeof student.requested_classroom === "object") {
+    return String(student.requested_classroom.id ?? "");
+  }
+
+  return String(student.requested_classroom);
+}
+
 function getClassroomName(student, classrooms = []) {
   if (
     typeof student?.classroom === "object" &&
@@ -86,7 +96,9 @@ function getClassroomName(student, classrooms = []) {
 
   const classroomId = getClassroomId(student);
 
-  if (!classroomId) return "Awaiting assignment";
+  if (!classroomId) {
+    return "Awaiting assignment";
+  }
 
   const classroom = classrooms.find(
     (item) => String(item.id) === classroomId
@@ -97,6 +109,34 @@ function getClassroomName(student, classrooms = []) {
     student?.classroom_name ||
     "Classroom unavailable"
   );
+}
+
+function getRequestedClassroomName(student, classrooms = []) {
+  if (
+    typeof student?.requested_classroom === "object" &&
+    student.requested_classroom
+  ) {
+    return (
+      student.requested_classroom.name ||
+      "Requested classroom"
+    );
+  }
+
+  const classroomId = getRequestedClassroomId(student);
+
+  if (!classroomId) {
+    return "No classroom requested";
+  }
+
+  const classroom = classrooms.find(
+    (item) => String(item.id) === classroomId
+  );
+
+  return classroom?.name || "Requested classroom";
+}
+
+function getApprovalStatus(student) {
+  return String(student?.approval_status ?? "").toUpperCase();
 }
 
 function getStudentInitials(student) {
@@ -279,8 +319,10 @@ function Students() {
   const [loading, setLoading] = useState(true);
   const [classroomsLoading, setClassroomsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [approvingStudentId, setApprovingStudentId] = useState(null);
 
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -374,6 +416,7 @@ function Students() {
         student.guardian_phone,
         getGradeLabel(student.grade),
         getClassroomName(student, classrooms),
+        getRequestedClassroomName(student, classrooms),
       ];
 
       return values
@@ -466,6 +509,54 @@ function Students() {
     setFormError("");
   }
 
+  async function handleApprove(student) {
+    const requestedClassroomId = getRequestedClassroomId(student);
+
+    if (!requestedClassroomId) {
+      setActionError(
+        `${getStudentName(student)} has no requested classroom.`
+      );
+      return;
+    }
+
+    const classroomName = getRequestedClassroomName(
+      student,
+      classrooms
+    );
+
+    const confirmed = window.confirm(
+      `Approve ${getStudentName(student)} and assign them to ${classroomName}?`
+    );
+
+    if (!confirmed) return;
+
+    setApprovingStudentId(student.id);
+    setActionError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await api.post(
+        `/students/${student.id}/approve/`
+      );
+
+      setSuccessMessage(
+        response.data?.detail ||
+          `${getStudentName(student)} has been approved and assigned to ${classroomName}.`
+      );
+
+      await loadStudents();
+    } catch (requestError) {
+      setActionError(
+        extractErrorMessage(
+          requestError,
+          "Unable to approve this student. Please try again."
+        )
+      );
+    } finally {
+      setApprovingStudentId(null);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -486,7 +577,8 @@ function Students() {
       return;
     }
 
-    if (form.classroom) {
+    // Only administrators can change classroom assignments.
+    if (!isTeacher && form.classroom) {
       const selectedClassroom = classrooms.find(
         (classroom) =>
           String(classroom.id) === String(form.classroom)
@@ -494,7 +586,7 @@ function Students() {
 
       if (!selectedClassroom) {
         setFormError(
-          "You can only assign students to classrooms assigned to you."
+          "Please select a valid classroom."
         );
         return;
       }
@@ -515,16 +607,15 @@ function Students() {
         last_name: form.last_name.trim(),
         guardian_name: form.guardian_name.trim(),
         guardian_phone: form.guardian_phone.trim(),
-        classroom: form.classroom
-          ? Number(form.classroom)
-          : null,
       };
 
-      // Administrators may edit additional student details.
       if (!isTeacher) {
         payload.admission_number = form.admission_number.trim();
         payload.grade = form.grade;
         payload.date_of_birth = form.date_of_birth || null;
+        payload.classroom = form.classroom
+          ? Number(form.classroom)
+          : null;
       }
 
       await api.patch(
@@ -571,6 +662,57 @@ function Students() {
     (student) => !getClassroomId(student)
   ).length;
 
+  function renderStudentAction(student) {
+    const isPending =
+      getApprovalStatus(student) === "PENDING";
+
+    const hasRequestedClassroom =
+      Boolean(getRequestedClassroomId(student));
+
+    const isApproving =
+      approvingStudentId === student.id;
+
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {isTeacher && isPending && hasRequestedClassroom && (
+          <button
+            type="button"
+            onClick={() => handleApprove(student)}
+            disabled={approvingStudentId !== null}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5D43] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isApproving ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                Approving...
+              </>
+            ) : (
+              <>
+                <CheckCircle2 size={14} />
+                Approve
+              </>
+            )}
+          </button>
+        )}
+
+        {isTeacher && isPending && !hasRequestedClassroom && (
+          <span className="text-xs font-medium text-[#B45309]">
+            No classroom request
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={() => openEditForm(student)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDE1DB] bg-white px-3 py-2 text-xs font-semibold text-[#0B5D43] transition hover:border-[#0B5D43] hover:bg-[#EAF3EE]"
+        >
+          <Pencil size={14} />
+          Manage
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-7">
       <div>
@@ -584,7 +726,7 @@ function Students() {
 
         <p className="mt-2 max-w-2xl text-sm leading-6 text-[#71807A] sm:text-base">
           {isTeacher
-            ? "Manage learners in your assigned classrooms and place newly registered students into your classroom."
+            ? "Manage learners in your assigned classrooms and approve student classroom requests."
             : "View learner records, manage classroom placement and update guardian information across your school."}
         </p>
 
@@ -597,6 +739,13 @@ function Students() {
         <div className="flex items-start gap-3 rounded-xl border border-[#BBDCCB] bg-[#EDF8F1] px-4 py-3 text-sm text-[#17633F]">
           <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
           <span>{successMessage}</span>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="flex items-start gap-3 rounded-xl border border-[#F3C5C1] bg-[#FFF3F1] px-4 py-3 text-sm text-[#B42318]">
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
+          <span>{actionError}</span>
         </div>
       )}
 
@@ -627,7 +776,7 @@ function Students() {
           </p>
           <p className="mt-1 text-xs text-[#8A9691]">
             {isTeacher
-              ? "Assigned and awaiting placement"
+              ? "Assigned and awaiting approval"
               : "Learners in your school"}
           </p>
         </div>
@@ -680,7 +829,7 @@ function Students() {
           </p>
           <p className="mt-1 text-xs text-[#8A9691]">
             {isTeacher
-              ? "Registered students without a classroom"
+              ? "Registered students awaiting approval"
               : "Primary learners"}
           </p>
         </div>
@@ -697,9 +846,9 @@ function Students() {
                 Your classroom responsibilities
               </h2>
               <p className="mt-1 text-sm leading-6 text-[#64766D]">
-                You can manage learners in classrooms assigned to you.
-                Registered students awaiting placement will also appear
-                here. You can assign them only to your own classrooms.
+                Review registration requests for your assigned classrooms.
+                Approving a request automatically assigns the student to
+                the classroom they selected during registration.
               </p>
             </div>
           </div>
@@ -783,7 +932,7 @@ function Students() {
             <p className="mt-2 max-w-md text-sm leading-6 text-[#7C8984]">
               {students.length === 0
                 ? isTeacher
-                  ? "There are currently no students in your assigned classrooms or awaiting classroom placement."
+                  ? "There are currently no students in your assigned classrooms or awaiting approval."
                   : "Students who register for DARASA-AI will appear here."
                 : "No students match your current search or grade filter."}
             </p>
@@ -791,7 +940,7 @@ function Students() {
         ) : (
           <>
             <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[1000px]">
+              <table className="w-full min-w-[1100px]">
                 <thead>
                   <tr className="border-b border-[#E9E8E1] bg-[#FAFAF7] text-left">
                     {[
@@ -815,122 +964,144 @@ function Students() {
                 </thead>
 
                 <tbody>
-                  {paginatedStudents.map((student) => (
-                    <tr
-                      key={student.id}
-                      className="border-b border-[#EEF0EB] last:border-0 hover:bg-[#FCFCF9]"
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
-                            {getStudentInitials(student)}
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-[#17382E]">
-                              {getStudentName(student)}
-                            </p>
-                            {student.date_of_birth && (
-                              <p className="mt-0.5 text-xs text-[#9AA49F]">
-                                DOB: {student.date_of_birth}
+                  {paginatedStudents.map((student) => {
+                    const isPending =
+                      getApprovalStatus(student) === "PENDING";
+
+                    return (
+                      <tr
+                        key={student.id}
+                        className="border-b border-[#EEF0EB] last:border-0 hover:bg-[#FCFCF9]"
+                      >
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
+                              {getStudentInitials(student)}
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-[#17382E]">
+                                {getStudentName(student)}
                               </p>
-                            )}
+                              {student.date_of_birth && (
+                                <p className="mt-0.5 text-xs text-[#9AA49F]">
+                                  DOB: {student.date_of_birth}
+                                </p>
+                              )}
+                              {isPending && (
+                                <span className="mt-1 inline-flex rounded-full bg-[#FFF7E4] px-2 py-1 text-[10px] font-bold text-[#946C00]">
+                                  PENDING APPROVAL
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="px-6 py-4 text-sm font-medium text-[#52645D]">
-                        {student.admission_number}
-                      </td>
+                        <td className="px-6 py-4 text-sm font-medium text-[#52645D]">
+                          {student.admission_number || "—"}
+                        </td>
 
-                      <td className="px-6 py-4">
-                        <span className="rounded-full bg-[#EAF3EE] px-3 py-1.5 text-xs font-semibold text-[#0B5D43]">
-                          {getGradeLabel(student.grade)}
-                        </span>
-                      </td>
+                        <td className="px-6 py-4">
+                          <span className="rounded-full bg-[#EAF3EE] px-3 py-1.5 text-xs font-semibold text-[#0B5D43]">
+                            {getGradeLabel(student.grade)}
+                          </span>
+                        </td>
 
-                      <td className="px-6 py-4 text-sm text-[#52645D]">
-                        {getClassroomName(student, classrooms)}
-                      </td>
+                        <td className="px-6 py-4 text-sm text-[#52645D]">
+                          {getClassroomId(student)
+                            ? getClassroomName(student, classrooms)
+                            : isPending
+                              ? `Requested: ${getRequestedClassroomName(student, classrooms)}`
+                              : getClassroomName(student, classrooms)}
+                        </td>
 
-                      <td className="px-6 py-4">
-                        <p className="text-sm font-medium text-[#405650]">
-                          {student.guardian_name || "Not provided"}
-                        </p>
-                        {student.guardian_phone && (
-                          <p className="mt-1 text-xs text-[#9AA49F]">
-                            {student.guardian_phone}
+                        <td className="px-6 py-4">
+                          <p className="text-sm font-medium text-[#405650]">
+                            {student.guardian_name || "Not provided"}
                           </p>
-                        )}
-                      </td>
+                          {student.guardian_phone && (
+                            <p className="mt-1 text-xs text-[#9AA49F]">
+                              {student.guardian_phone}
+                            </p>
+                          )}
+                        </td>
 
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(student)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDE1DB] bg-white px-3 py-2 text-xs font-semibold text-[#0B5D43] transition hover:border-[#0B5D43] hover:bg-[#EAF3EE]"
-                        >
-                          <Pencil size={14} />
-                          Manage
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="px-6 py-4 text-right">
+                          {renderStudentAction(student)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             <div className="divide-y divide-[#EEF0EB] lg:hidden">
-              {paginatedStudents.map((student) => (
-                <div key={student.id} className="space-y-4 p-5">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
-                      {getStudentInitials(student)}
-                    </div>
+              {paginatedStudents.map((student) => {
+                const isPending =
+                  getApprovalStatus(student) === "PENDING";
 
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#17382E]">
-                        {getStudentName(student)}
-                      </p>
-                      <p className="mt-1 text-xs text-[#8A9691]">
-                        {student.admission_number}
-                      </p>
-                    </div>
-
-                    <span className="ml-auto shrink-0 rounded-full bg-[#EAF3EE] px-3 py-1.5 text-xs font-semibold text-[#0B5D43]">
-                      {getGradeLabel(student.grade)}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-[#FAFAF7] p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A9691]">
-                        Classroom
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-[#405650]">
-                        {getClassroomName(student, classrooms)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-[#FAFAF7] p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A9691]">
-                        Guardian
-                      </p>
-                      <p className="mt-1 truncate text-sm font-medium text-[#405650]">
-                        {student.guardian_name || "Not provided"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditForm(student)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#DDE1DB] bg-white px-4 py-2.5 text-sm font-semibold text-[#0B5D43] transition hover:border-[#0B5D43] hover:bg-[#EAF3EE]"
+                return (
+                  <div
+                    key={student.id}
+                    className="space-y-4 p-5"
                   >
-                    <Pencil size={16} />
-                    Manage Student
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF3EE] text-sm font-bold text-[#0B5D43]">
+                        {getStudentInitials(student)}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#17382E]">
+                          {getStudentName(student)}
+                        </p>
+                        <p className="mt-1 text-xs text-[#8A9691]">
+                          {student.admission_number || "No admission number"}
+                        </p>
+                        {isPending && (
+                          <span className="mt-2 inline-flex rounded-full bg-[#FFF7E4] px-2 py-1 text-[10px] font-bold text-[#946C00]">
+                            PENDING APPROVAL
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="ml-auto shrink-0 rounded-full bg-[#EAF3EE] px-3 py-1.5 text-xs font-semibold text-[#0B5D43]">
+                        {getGradeLabel(student.grade)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[#FAFAF7] p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A9691]">
+                          Classroom
+                        </p>
+                        <p className="mt-1 text-sm font-medium text-[#405650]">
+                          {getClassroomId(student)
+                            ? getClassroomName(student, classrooms)
+                            : isPending
+                              ? `Requested: ${getRequestedClassroomName(student, classrooms)}`
+                              : getClassroomName(student, classrooms)}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-[#FAFAF7] p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A9691]">
+                          Guardian
+                        </p>
+                        <p className="mt-1 truncate text-sm font-medium text-[#405650]">
+                          {student.guardian_name || "Not provided"}
+                        </p>
+                        {student.guardian_phone && (
+                          <p className="mt-1 text-xs text-[#8A9691]">
+                            {student.guardian_phone}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {renderStudentAction(student)}
+                  </div>
+                );
+              })}
             </div>
 
             <Pagination
@@ -958,7 +1129,7 @@ function Students() {
                     Manage Student
                   </h2>
                   <p className="mt-0.5 text-xs text-[#8A9691]">
-                    Update learner details and classroom placement.
+                    Update learner details.
                   </p>
                 </div>
               </div>
@@ -1116,38 +1287,52 @@ function Students() {
                     >
                       Classroom
                     </label>
-                    <select
-                      id="student_classroom"
-                      value={form.classroom}
-                      onChange={(event) =>
-                        updateField("classroom", event.target.value)
-                      }
-                      disabled={classroomsLoading || classrooms.length === 0}
-                      className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1]"
-                    >
-                      <option value="">
-                        {classroomsLoading
-                          ? "Loading classrooms..."
-                          : classrooms.length === 0
-                            ? "No assigned classrooms available"
-                            : "Awaiting classroom assignment"}
-                      </option>
 
-                      {availableClassrooms.map((classroom) => (
-                        <option
-                          key={classroom.id}
-                          value={classroom.id}
+                    {isTeacher ? (
+                      <div className="rounded-xl border border-[#DDE1DB] bg-[#F4F5F1] px-4 py-3 text-sm text-[#52645D]">
+                        {getApprovalStatus(editingStudent) === "PENDING"
+                          ? getRequestedClassroomName(editingStudent, classrooms)
+                          : getClassroomName(editingStudent, classrooms)}
+                        <p className="mt-1 text-[11px] text-[#8A9691]">
+                          Classroom placement is controlled by the approval process.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <select
+                          id="student_classroom"
+                          value={form.classroom}
+                          onChange={(event) =>
+                            updateField("classroom", event.target.value)
+                          }
+                          disabled={
+                            classroomsLoading || classrooms.length === 0
+                          }
+                          className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:cursor-not-allowed disabled:bg-[#F4F5F1]"
                         >
-                          {classroom.name}
-                        </option>
-                      ))}
-                    </select>
+                          <option value="">
+                            {classroomsLoading
+                              ? "Loading classrooms..."
+                              : classrooms.length === 0
+                                ? "No classrooms available"
+                                : "Awaiting classroom assignment"}
+                          </option>
 
-                    <p className="mt-1.5 text-[11px] text-[#8A9691]">
-                      {isTeacher
-                        ? "Only your assigned classrooms matching this student's grade are available."
-                        : "Choose a classroom matching the student's grade."}
-                    </p>
+                          {availableClassrooms.map((classroom) => (
+                            <option
+                              key={classroom.id}
+                              value={classroom.id}
+                            >
+                              {classroom.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <p className="mt-1.5 text-[11px] text-[#8A9691]">
+                          Choose a classroom matching the student's grade.
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

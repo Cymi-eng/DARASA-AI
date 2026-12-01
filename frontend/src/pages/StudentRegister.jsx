@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -37,11 +37,16 @@ function StudentRegister() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const [classrooms, setClassrooms] = useState([]);
+  const [loadingClassrooms, setLoadingClassrooms] = useState(true);
+  const [classroomError, setClassroomError] = useState("");
+
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
     admission_number: "",
     grade: "",
+    requested_classroom: "",
     date_of_birth: "",
     guardian_name: "",
     guardian_phone: "",
@@ -49,13 +54,66 @@ function StudentRegister() {
     confirm_password: "",
   });
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadClassrooms() {
+      try {
+        setLoadingClassrooms(true);
+        setClassroomError("");
+
+        const response = await api.get(
+  "/auth/registration-classrooms/"
+);
+        const data = response.data;
+
+        const results = Array.isArray(data)
+          ? data
+          : data.results || [];
+
+        if (active) {
+          setClassrooms(results);
+        }
+      } catch (err) {
+        if (active) {
+          setClassroomError(
+            "Unable to load classrooms. Please refresh and try again."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingClassrooms(false);
+        }
+      }
+    }
+
+    loadClassrooms();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredClassrooms = useMemo(() => {
+    return classrooms.filter(
+      (classroom) => classroom.grade === form.grade
+    );
+  }, [classrooms, form.grade]);
+
   function handleChange(event) {
     const { name, value } = event.target;
 
     setForm((current) => ({
       ...current,
       [name]: value,
+      ...(name === "grade"
+        ? { requested_classroom: "" }
+        : {}),
     }));
+
+    if (error) {
+      setError("");
+    }
   }
 
   async function handleSubmit(event) {
@@ -63,13 +121,20 @@ function StudentRegister() {
     setError("");
     setSuccess("");
 
+    if (!form.requested_classroom) {
+      setError("Please select a classroom.");
+      return;
+    }
+
     if (form.password !== form.confirm_password) {
       setError("Your passwords do not match.");
       return;
     }
 
     if (form.password.length < 8) {
-      setError("Your password must contain at least 8 characters.");
+      setError(
+        "Your password must contain at least 8 characters."
+      );
       return;
     }
 
@@ -78,6 +143,7 @@ function StudentRegister() {
       last_name: form.last_name.trim(),
       admission_number: form.admission_number.trim(),
       grade: form.grade,
+      requested_classroom: Number(form.requested_classroom),
       password: form.password,
       guardian_name: form.guardian_name.trim(),
       guardian_phone: form.guardian_phone.trim(),
@@ -91,13 +157,13 @@ function StudentRegister() {
 
     try {
       const response = await api.post(
-        "/auth/register/student/",
+        "/auth/student-register/",
         payload
       );
 
       setSuccess(
         response.data.message ||
-          "Your student account has been created successfully."
+          "Your student account has been created successfully. Your classroom request is awaiting teacher approval."
       );
 
       setTimeout(() => {
@@ -116,14 +182,17 @@ function StudentRegister() {
           .map(([field, value]) => {
             const detail = Array.isArray(value)
               ? value.join(" ")
-              : String(value);
+              : typeof value === "object" && value !== null
+                ? JSON.stringify(value)
+                : String(value);
 
             return `${field.replaceAll("_", " ")}: ${detail}`;
           })
           .join("\n");
 
         setError(
-          messages || "Registration failed. Please check your details."
+          messages ||
+            "Registration failed. Please check your details."
         );
       } else {
         setError(
@@ -136,7 +205,7 @@ function StudentRegister() {
   }
 
   const inputClass =
-    "w-full h-[54px] rounded-xl border border-[#e5e2d8] bg-white px-4 text-sm text-[#173c30] outline-none transition focus:border-[#0b5d43] focus:ring-2 focus:ring-[#0b5d43]/10";
+    "w-full h-[54px] rounded-xl border border-[#e5e2d8] bg-white px-4 text-sm text-[#173c30] outline-none transition focus:border-[#0b5d43] focus:ring-2 focus:ring-[#0b5d43]/10 disabled:cursor-not-allowed disabled:bg-[#f1f0eb]";
 
   const labelClass =
     "mb-2 block text-[11px] font-bold uppercase tracking-[1.3px] text-[#52645b]";
@@ -180,9 +249,9 @@ function StudentRegister() {
             </h1>
 
             <p className="mt-6 max-w-lg text-base leading-8 text-white/75">
-              Create your student account and become part of a learning
-              environment designed to help every learner grow,
-              improve and succeed.
+              Create your student account and become part of a
+              learning environment designed to help every learner
+              grow, improve and succeed.
             </p>
 
             <div className="mt-10 space-y-5">
@@ -190,6 +259,7 @@ function StudentRegister() {
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#efc34d]">
                   <BookOpen size={21} />
                 </div>
+
                 <div>
                   <p className="font-semibold text-white">
                     Personalized learning
@@ -204,12 +274,13 @@ function StudentRegister() {
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#efc34d]">
                   <UsersRound size={21} />
                 </div>
+
                 <div>
                   <p className="font-semibold text-white">
                     Teacher-guided classrooms
                   </p>
                   <p className="text-sm text-white/60">
-                    Join the classroom assigned by your teacher.
+                    Request your classroom and wait for teacher approval.
                   </p>
                 </div>
               </div>
@@ -224,7 +295,8 @@ function StudentRegister() {
         <div
           className="absolute right-0 top-0 h-full w-10 bg-[#f8f7f2]"
           style={{
-            clipPath: "polygon(100% 0, 100% 100%, 0 100%, 100% 0)",
+            clipPath:
+              "polygon(100% 0, 100% 100%, 0 100%, 100% 0)",
             opacity: 0.95,
           }}
         />
@@ -295,7 +367,10 @@ function StudentRegister() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>First name *</label>
+                  <label className={labelClass}>
+                    First name *
+                  </label>
+
                   <input
                     name="first_name"
                     value={form.first_name}
@@ -308,7 +383,10 @@ function StudentRegister() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Last name *</label>
+                  <label className={labelClass}>
+                    Last name *
+                  </label>
+
                   <input
                     name="last_name"
                     value={form.last_name}
@@ -323,7 +401,10 @@ function StudentRegister() {
             </div>
 
             <div>
-              <label className={labelClass}>Admission number *</label>
+              <label className={labelClass}>
+                Admission number *
+              </label>
+
               <input
                 name="admission_number"
                 value={form.admission_number}
@@ -333,6 +414,7 @@ function StudentRegister() {
                 className={inputClass}
                 placeholder="Enter your admission number"
               />
+
               <p className="mt-2 text-xs text-[#89958e]">
                 This will be your username when signing in.
               </p>
@@ -340,7 +422,10 @@ function StudentRegister() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>Grade *</label>
+                <label className={labelClass}>
+                  Grade *
+                </label>
+
                 <select
                   name="grade"
                   value={form.grade}
@@ -349,6 +434,7 @@ function StudentRegister() {
                   className={inputClass}
                 >
                   <option value="">Select grade</option>
+
                   {GRADES.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -358,7 +444,10 @@ function StudentRegister() {
               </div>
 
               <div>
-                <label className={labelClass}>Date of birth</label>
+                <label className={labelClass}>
+                  Date of birth
+                </label>
+
                 <input
                   type="date"
                   name="date_of_birth"
@@ -367,6 +456,65 @@ function StudentRegister() {
                   className={inputClass}
                 />
               </div>
+            </div>
+
+            {/* REQUESTED CLASSROOM */}
+
+            <div>
+              <label className={labelClass}>
+                Requested classroom *
+              </label>
+
+              <select
+                name="requested_classroom"
+                value={form.requested_classroom}
+                onChange={handleChange}
+                required
+                disabled={
+                  !form.grade ||
+                  loadingClassrooms ||
+                  Boolean(classroomError)
+                }
+                className={inputClass}
+              >
+                <option value="">
+                  {!form.grade
+                    ? "Select a grade first"
+                    : loadingClassrooms
+                      ? "Loading classrooms..."
+                      : "Select classroom"}
+                </option>
+
+                {filteredClassrooms.map((classroom) => (
+                  <option
+                    key={classroom.id}
+                    value={classroom.id}
+                  >
+                    {classroom.name}
+                  </option>
+                ))}
+              </select>
+
+              {classroomError && (
+                <p className="mt-2 text-xs text-red-600">
+                  {classroomError}
+                </p>
+              )}
+
+              {form.grade &&
+                !loadingClassrooms &&
+                !classroomError &&
+                filteredClassrooms.length === 0 && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    No classrooms are currently available for this
+                    grade. Please contact the school administrator.
+                  </p>
+                )}
+
+              <p className="mt-2 text-xs text-[#89958e]">
+                Choose the classroom you are requesting to join.
+                Your teacher must approve your request.
+              </p>
             </div>
 
             {/* GUARDIAN DETAILS */}
@@ -378,7 +526,10 @@ function StudentRegister() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Guardian name</label>
+                  <label className={labelClass}>
+                    Guardian name
+                  </label>
+
                   <input
                     name="guardian_name"
                     value={form.guardian_name}
@@ -389,7 +540,10 @@ function StudentRegister() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Guardian phone</label>
+                  <label className={labelClass}>
+                    Guardian phone
+                  </label>
+
                   <input
                     type="tel"
                     name="guardian_phone"
@@ -411,7 +565,9 @@ function StudentRegister() {
 
               <div className="space-y-4">
                 <div>
-                  <label className={labelClass}>Password *</label>
+                  <label className={labelClass}>
+                    Password *
+                  </label>
 
                   <div className="relative">
                     <LockKeyhole
@@ -433,9 +589,15 @@ function StudentRegister() {
 
                     <button
                       type="button"
-                      onClick={() => setShowPassword((value) => !value)}
+                      onClick={() =>
+                        setShowPassword((value) => !value)
+                      }
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-[#829087] hover:text-[#0b5d43]"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={
+                        showPassword
+                          ? "Hide password"
+                          : "Show password"
+                      }
                     >
                       {showPassword ? (
                         <EyeOff size={19} />
@@ -447,7 +609,9 @@ function StudentRegister() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Confirm password *</label>
+                  <label className={labelClass}>
+                    Confirm password *
+                  </label>
 
                   <div className="relative">
                     <LockKeyhole
@@ -456,7 +620,11 @@ function StudentRegister() {
                     />
 
                     <input
-                      type={showConfirmPassword ? "text" : "password"}
+                      type={
+                        showConfirmPassword
+                          ? "text"
+                          : "password"
+                      }
                       name="confirm_password"
                       value={form.confirm_password}
                       onChange={handleChange}
@@ -494,12 +662,19 @@ function StudentRegister() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={
+                submitting ||
+                loadingClassrooms ||
+                Boolean(classroomError)
+              }
               className="group flex h-[58px] w-full items-center justify-center gap-3 rounded-xl bg-[#0b5d43] px-5 text-sm font-bold text-white shadow-lg shadow-[#0b5d43]/15 transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (
                 <>
-                  <LoaderCircle size={20} className="animate-spin" />
+                  <LoaderCircle
+                    size={20}
+                    className="animate-spin"
+                  />
                   Creating account...
                 </>
               ) : (
@@ -528,7 +703,8 @@ function StudentRegister() {
           </div>
 
           <p className="mt-6 text-center text-[11px] leading-5 text-[#9aa39d]">
-            Your classroom will be assigned by your teacher after registration.
+            Your requested classroom will be reviewed by your teacher
+            before access is granted.
             <br />
             DARASA-AI · Secure Student Access
           </p>
