@@ -1,13 +1,16 @@
 
 import hashlib
+import json
+import os
 import secrets
+import urllib.error
+import urllib.request
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
@@ -56,25 +59,132 @@ def invitation_link(token):
 
 
 def send_invitation_email(invitation, token):
+    """
+    Send teacher invitation emails through Resend HTTPS API.
+    """
+
+    api_key = os.getenv("RESEND_API_KEY")
+    from_email = os.getenv(
+        "RESEND_FROM_EMAIL",
+        "onboarding@resend.dev",
+    )
+
+    if not api_key:
+        raise RuntimeError("RESEND_API_KEY is not configured.")
+
     link = invitation_link(token)
 
-    send_mail(
-        subject="Activate your Darasa-AI teacher account",
-        message=(
-            f"Hello {invitation.first_name},\n\n"
-            "Your school administrator has invited you to Darasa-AI.\n\n"
-            f"Activate your account using this link:\n{link}\n\n"
-            "This link expires in 24 hours and can only be used once.\n\n"
-            "If you were not expecting this invitation, ignore this email."
-        ),
-        from_email=getattr(
-            settings,
-            "DEFAULT_FROM_EMAIL",
-            "Darasa-AI <no-reply@darasa-ai.com>",
-        ),
-        recipient_list=[invitation.email],
-        fail_silently=False,
+    subject = "Activate your Darasa-AI teacher account"
+
+    message = (
+        f"Hello {invitation.first_name},\n\n"
+        "Your school administrator has invited you to Darasa-AI.\n\n"
+        f"Activate your account using this link:\n{link}\n\n"
+        "This link expires in 24 hours and can only be used once.\n\n"
+        "If you were not expecting this invitation, ignore this email."
     )
+
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Darasa-AI Teacher Invitation</title>
+    </head>
+    <body style="margin:0;padding:30px 15px;background:#f5f5ed;
+                 font-family:Arial,sans-serif;color:#26352b;">
+
+        <div style="max-width:600px;margin:auto;background:#ffffff;
+                    padding:35px;border-radius:12px;">
+
+            <h2 style="color:#237347;">Welcome to Darasa-AI</h2>
+
+            <p>Hello {invitation.first_name},</p>
+
+            <p>
+                Your school administrator has invited you to join
+                Darasa-AI as a teacher.
+            </p>
+
+            <p>
+                Activate your teacher account by clicking the button below:
+            </p>
+
+            <div style="margin:30px 0;">
+                <a href="{link}"
+                   style="display:inline-block;background:#237347;
+                          color:#ffffff;padding:14px 24px;
+                          text-decoration:none;border-radius:6px;
+                          font-weight:bold;">
+                    Activate Teacher Account
+                </a>
+            </div>
+
+            <p>
+                This invitation expires in 24 hours and can only be used once.
+            </p>
+
+            <p>
+                If you were not expecting this invitation, you can ignore
+                this email.
+            </p>
+
+            <p style="margin-top:30px;">
+                Regards,<br>
+                <strong>Darasa-AI Team</strong>
+            </p>
+
+        </div>
+    </body>
+    </html>
+    """
+
+    payload = {
+        "from": f"Darasa-AI <{from_email}>",
+        "to": [invitation.email],
+        "subject": subject,
+        "text": message,
+        "html": html,
+    }
+
+    request = urllib.request.Request(
+        url="https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(
+                response.read().decode("utf-8")
+            )
+
+            if response.status not in (200, 201):
+                raise RuntimeError(
+                    f"Resend email failed: {result}"
+                )
+
+            return result
+
+    except urllib.error.HTTPError as error:
+        error_body = error.read().decode(
+            "utf-8",
+            errors="replace",
+        )
+
+        raise RuntimeError(
+            f"Resend API error ({error.code}): {error_body}"
+        ) from error
+
+    except urllib.error.URLError as error:
+        raise RuntimeError(
+            f"Could not connect to Resend: {error.reason}"
+        ) from error
 
 
 def get_admin_school(request):
@@ -229,6 +339,7 @@ class StaffInvitationListCreateView(APIView):
 
         try:
             send_invitation_email(invitation, token)
+
         except Exception:
             transaction.set_rollback(True)
 
@@ -236,7 +347,7 @@ class StaffInvitationListCreateView(APIView):
                 {
                     "detail": (
                         "Email could not be sent. "
-                        "Check your email configuration."
+                        "Check your Resend configuration."
                     )
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -283,6 +394,7 @@ class StaffInvitationActionView(APIView):
 
         if action == "revoke":
             invitation.revoked_at = timezone.now()
+
             invitation.save(
                 update_fields=["revoked_at", "updated_at"]
             )
@@ -316,6 +428,7 @@ class StaffInvitationActionView(APIView):
 
             try:
                 send_invitation_email(invitation, token)
+
             except Exception:
                 invitation.token_hash = old_hash
                 invitation.expires_at = old_expiry
@@ -386,6 +499,7 @@ class TeacherActivationView(APIView):
 
         try:
             validate_password(password)
+
         except ValidationError as error:
             return Response(
                 {"detail": list(error.messages)},
@@ -418,6 +532,7 @@ class TeacherActivationView(APIView):
         teacher.classrooms.set(invitation.classrooms.all())
 
         invitation.accepted_at = timezone.now()
+
         invitation.save(
             update_fields=["accepted_at", "updated_at"]
         )
