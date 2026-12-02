@@ -65,26 +65,32 @@ def invitation_link(token):
 
 def send_invitation_email(invitation, token):
     """
-    Send teacher invitation emails through the Resend HTTPS API.
-
-    Uses explicit HTTP headers to avoid generic urllib request signatures
-    that may be blocked by upstream security filters.
+    Send teacher invitations through the Brevo HTTPS transactional
+    email API. This works on Render without SMTP ports.
     """
 
-    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
     from_email = os.getenv(
-        "RESEND_FROM_EMAIL",
-        "onboarding@resend.dev",
+        "BREVO_FROM_EMAIL",
+        "darasa.ai@gmail.com",
+    ).strip()
+    from_name = os.getenv(
+        "BREVO_FROM_NAME",
+        "Darasa-AI",
+    ).strip()
+    reply_to_email = os.getenv(
+        "BREVO_REPLY_TO_EMAIL",
+        "",
     ).strip()
 
     if not api_key:
         raise RuntimeError(
-            "RESEND_API_KEY is missing from environment variables."
+            "BREVO_API_KEY is missing from environment variables."
         )
 
     if not from_email:
         raise RuntimeError(
-            "RESEND_FROM_EMAIL is empty."
+            "BREVO_FROM_EMAIL is empty."
         )
 
     link = invitation_link(token)
@@ -160,20 +166,36 @@ def send_invitation_email(invitation, token):
     """
 
     payload = {
-        "from": f"Darasa-AI <{from_email}>",
-        "to": [invitation.email],
+        "sender": {
+            "name": from_name,
+            "email": from_email,
+        },
+        "to": [
+            {
+                "email": invitation.email,
+                "name": (
+                    f"{invitation.first_name} {invitation.last_name}"
+                ).strip(),
+            }
+        ],
         "subject": subject,
-        "text": message,
-        "html": html_message,
+        "textContent": message,
+        "htmlContent": html_message,
     }
+
+    if reply_to_email:
+        payload["replyTo"] = {
+            "email": reply_to_email,
+            "name": from_name,
+        }
 
     encoded_payload = json.dumps(payload).encode("utf-8")
 
     request = urllib.request.Request(
-        url="https://api.resend.com/emails",
+        url="https://api.brevo.com/v3/smtp/email",
         data=encoded_payload,
         headers={
-            "Authorization": f"Bearer {api_key}",
+            "api-key": api_key,
             "Content-Type": "application/json",
             "Accept": "application/json",
             "User-Agent": "Darasa-AI/1.0 (Teacher Invitation Service)",
@@ -183,7 +205,7 @@ def send_invitation_email(invitation, token):
 
     try:
         logger.info(
-            "Sending teacher invitation through Resend: invitation_id=%s",
+            "Sending teacher invitation through Brevo: invitation_id=%s",
             invitation.id,
         )
 
@@ -198,18 +220,17 @@ def send_invitation_email(invitation, token):
             except json.JSONDecodeError:
                 result = {"response": response_body}
 
-            logger.info(
-                "RESEND EMAIL SUCCESS: invitation_id=%s status=%s response=%s",
-                invitation.id,
-                response.status,
-                result,
-            )
-
-            if response.status not in (200, 201):
+            if response.status not in (200, 201, 202):
                 raise RuntimeError(
-                    f"Resend returned unexpected status {response.status}: "
+                    f"Brevo returned unexpected status {response.status}: "
                     f"{response_body}"
                 )
+
+            logger.info(
+                "BREVO EMAIL SUCCESS: invitation_id=%s status=%s",
+                invitation.id,
+                response.status,
+            )
 
             return result
 
@@ -219,29 +240,30 @@ def send_invitation_email(invitation, token):
             errors="replace",
         )
 
-        logger.exception(
-            "RESEND API HTTP ERROR: status=%s response=%s",
+        logger.error(
+            "BREVO API HTTP ERROR: invitation_id=%s status=%s response=%s",
+            invitation.id,
             error.code,
             error_body,
         )
 
         raise RuntimeError(
-            f"Resend API error ({error.code}): {error_body}"
+            f"Brevo API error ({error.code}): {error_body}"
         ) from error
 
     except urllib.error.URLError as error:
         logger.exception(
-            "RESEND CONNECTION ERROR: %s",
+            "BREVO CONNECTION ERROR: %s",
             error.reason,
         )
 
         raise RuntimeError(
-            f"Could not connect to Resend: {error.reason}"
+            f"Could not connect to Brevo: {error.reason}"
         ) from error
 
     except Exception:
         logger.exception(
-            "UNEXPECTED RESEND EMAIL ERROR: invitation_id=%s",
+            "UNEXPECTED BREVO EMAIL ERROR: invitation_id=%s",
             invitation.id,
         )
         raise
@@ -413,7 +435,7 @@ class StaffInvitationListCreateView(APIView):
                 {
                     "detail": (
                         "Email could not be sent. "
-                        "Check your Resend configuration and Render logs."
+                        "Check your Brevo configuration and Render logs."
                     )
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
