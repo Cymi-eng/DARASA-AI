@@ -1,4 +1,3 @@
-
 from .user import (
     UserAccountSerializer,
     StudentAccountSettingsSerializer,
@@ -14,6 +13,12 @@ from .fee_allocation import FeeAllocationSerializer
 from .fee_ledger import FeeLedgerEntrySerializer
 from .notification import NotificationSerializer
 
+from .assignment import (
+    AssignmentSerializer,
+    AssignmentSubmissionSerializer,
+    AssignmentGradeSerializer,
+)
+
 
 __all__ = [
     "UserAccountSerializer",
@@ -27,4 +32,7 @@ __all__ = [
     "FeeAllocationSerializer",
     "FeeLedgerEntrySerializer",
     "NotificationSerializer",
+    "AssignmentSerializer",
+    "AssignmentSubmissionSerializer",
+    "AssignmentGradeSerializer",
 ]
