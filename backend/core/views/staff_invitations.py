@@ -1,10 +1,12 @@
 
 import hashlib
 import json
+import logging
 import os
 import secrets
 import urllib.error
 import urllib.request
+
 from datetime import timedelta
 
 from django.conf import settings
@@ -29,7 +31,9 @@ from ..models import (
 )
 from ..permissions import IsSchoolAdmin
 
+
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def hash_token(token):
@@ -70,7 +74,9 @@ def send_invitation_email(invitation, token):
     )
 
     if not api_key:
-        raise RuntimeError("RESEND_API_KEY is not configured.")
+        raise RuntimeError(
+            "RESEND_API_KEY is missing from environment variables."
+        )
 
     link = invitation_link(token)
 
@@ -92,6 +98,7 @@ def send_invitation_email(invitation, token):
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Darasa-AI Teacher Invitation</title>
     </head>
+
     <body style="margin:0;padding:30px 15px;background:#f5f5ed;
                  font-family:Arial,sans-serif;color:#26352b;">
 
@@ -164,9 +171,15 @@ def send_invitation_email(invitation, token):
                 response.read().decode("utf-8")
             )
 
+            logger.info(
+                "RESEND EMAIL SUCCESS: invitation_id=%s response=%s",
+                invitation.id,
+                result,
+            )
+
             if response.status not in (200, 201):
                 raise RuntimeError(
-                    f"Resend email failed: {result}"
+                    f"Resend returned unexpected status: {response.status}"
                 )
 
             return result
@@ -177,14 +190,26 @@ def send_invitation_email(invitation, token):
             errors="replace",
         )
 
+        logger.error(
+            "RESEND API HTTP ERROR: status=%s response=%s",
+            error.code,
+            error_body,
+        )
+
         raise RuntimeError(
             f"Resend API error ({error.code}): {error_body}"
         ) from error
 
     except urllib.error.URLError as error:
+        logger.exception("RESEND CONNECTION ERROR")
+
         raise RuntimeError(
             f"Could not connect to Resend: {error.reason}"
         ) from error
+
+    except Exception:
+        logger.exception("UNEXPECTED RESEND EMAIL ERROR")
+        raise
 
 
 def get_admin_school(request):
@@ -341,6 +366,12 @@ class StaffInvitationListCreateView(APIView):
             send_invitation_email(invitation, token)
 
         except Exception:
+            logger.exception(
+                "TEACHER INVITATION EMAIL FAILED: invitation_id=%s email=%s",
+                invitation.id,
+                invitation.email,
+            )
+
             transaction.set_rollback(True)
 
             return Response(
@@ -430,6 +461,11 @@ class StaffInvitationActionView(APIView):
                 send_invitation_email(invitation, token)
 
             except Exception:
+                logger.exception(
+                    "TEACHER INVITATION RESEND FAILED: invitation_id=%s",
+                    invitation.id,
+                )
+
                 invitation.token_hash = old_hash
                 invitation.expires_at = old_expiry
 
