@@ -7,22 +7,33 @@ import {
   useState,
 } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
+
 import api from "../api";
+
 import {
   getAccessToken,
   login as authenticate,
-  logout,
+  logout as clearStoredAuthentication,
 } from "../auth";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
+
   const [isAuthenticated, setIsAuthenticated] = useState(
     Boolean(getAccessToken())
   );
 
   const [user, setUser] = useState(null);
 
+  // Clear all cached protected data.
+  const clearUserData = () => {
+    queryClient.clear();
+  };
+
+  // Restore the authenticated user.
   useEffect(() => {
     let active = true;
 
@@ -46,7 +57,9 @@ export function AuthProvider({ children }) {
         }
       } catch {
         if (active) {
-          logout();
+          clearStoredAuthentication();
+          clearUserData();
+
           setUser(null);
           setIsAuthenticated(false);
         }
@@ -60,12 +73,36 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const handleLogin = async (credentialsOrUsername, passwordArgument) => {
+  // Synchronize logout between browser tabs.
+  useEffect(() => {
+    const handleStorageChange = (event) => {
+      if (
+        event.key === "darasa_access_token" &&
+        !event.newValue
+      ) {
+        clearUserData();
+        setUser(null);
+        setIsAuthenticated(false);
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+
+    return () => {
+      window.removeEventListener(
+        "storage",
+        handleStorageChange
+      );
+    };
+  }, []);
+
+  const handleLogin = async (
+    credentialsOrUsername,
+    passwordArgument
+  ) => {
     let username;
     let password;
 
-    // Support login({ username, password, rememberMe })
-    // and login(username, password).
     if (
       credentialsOrUsername !== null &&
       typeof credentialsOrUsername === "object" &&
@@ -86,7 +123,13 @@ export function AuthProvider({ children }) {
       throw new Error("Please enter your password.");
     }
 
-    // The authentication function expects separate string arguments.
+    // Never carry another account's cached information
+    // into the new authenticated session.
+    clearUserData();
+
+    setUser(null);
+    setIsAuthenticated(false);
+
     await authenticate(username.trim(), password);
 
     try {
@@ -97,15 +140,20 @@ export function AuthProvider({ children }) {
 
       return response.data;
     } catch (error) {
-      logout();
+      clearStoredAuthentication();
+      clearUserData();
+
       setUser(null);
       setIsAuthenticated(false);
+
       throw error;
     }
   };
 
   const handleLogout = () => {
-    logout();
+    clearStoredAuthentication();
+    clearUserData();
+
     setUser(null);
     setIsAuthenticated(false);
   };
