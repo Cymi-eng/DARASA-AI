@@ -1,5 +1,6 @@
 
 import hashlib
+import html
 import json
 import logging
 import os
@@ -64,21 +65,32 @@ def invitation_link(token):
 
 def send_invitation_email(invitation, token):
     """
-    Send teacher invitation emails through Resend HTTPS API.
+    Send teacher invitation emails through the Resend HTTPS API.
+
+    Uses explicit HTTP headers to avoid generic urllib request signatures
+    that may be blocked by upstream security filters.
     """
 
-    api_key = os.getenv("RESEND_API_KEY")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
     from_email = os.getenv(
         "RESEND_FROM_EMAIL",
         "onboarding@resend.dev",
-    )
+    ).strip()
 
     if not api_key:
         raise RuntimeError(
             "RESEND_API_KEY is missing from environment variables."
         )
 
+    if not from_email:
+        raise RuntimeError(
+            "RESEND_FROM_EMAIL is empty."
+        )
+
     link = invitation_link(token)
+
+    safe_first_name = html.escape(invitation.first_name)
+    safe_link = html.escape(link, quote=True)
 
     subject = "Activate your Darasa-AI teacher account"
 
@@ -90,7 +102,7 @@ def send_invitation_email(invitation, token):
         "If you were not expecting this invitation, ignore this email."
     )
 
-    html = f"""
+    html_message = f"""
     <!DOCTYPE html>
     <html>
     <head>
@@ -107,7 +119,7 @@ def send_invitation_email(invitation, token):
 
             <h2 style="color:#237347;">Welcome to Darasa-AI</h2>
 
-            <p>Hello {invitation.first_name},</p>
+            <p>Hello {safe_first_name},</p>
 
             <p>
                 Your school administrator has invited you to join
@@ -119,7 +131,7 @@ def send_invitation_email(invitation, token):
             </p>
 
             <div style="margin:30px 0;">
-                <a href="{link}"
+                <a href="{safe_link}"
                    style="display:inline-block;background:#237347;
                           color:#ffffff;padding:14px 24px;
                           text-decoration:none;border-radius:6px;
@@ -152,34 +164,51 @@ def send_invitation_email(invitation, token):
         "to": [invitation.email],
         "subject": subject,
         "text": message,
-        "html": html,
+        "html": html_message,
     }
+
+    encoded_payload = json.dumps(payload).encode("utf-8")
 
     request = urllib.request.Request(
         url="https://api.resend.com/emails",
-        data=json.dumps(payload).encode("utf-8"),
+        data=encoded_payload,
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Darasa-AI/1.0 (Teacher Invitation Service)",
         },
         method="POST",
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            result = json.loads(
-                response.read().decode("utf-8")
+        logger.info(
+            "Sending teacher invitation through Resend: invitation_id=%s",
+            invitation.id,
+        )
+
+        with urllib.request.urlopen(request, timeout=30) as response:
+            response_body = response.read().decode(
+                "utf-8",
+                errors="replace",
             )
 
+            try:
+                result = json.loads(response_body)
+            except json.JSONDecodeError:
+                result = {"response": response_body}
+
             logger.info(
-                "RESEND EMAIL SUCCESS: invitation_id=%s response=%s",
+                "RESEND EMAIL SUCCESS: invitation_id=%s status=%s response=%s",
                 invitation.id,
+                response.status,
                 result,
             )
 
             if response.status not in (200, 201):
                 raise RuntimeError(
-                    f"Resend returned unexpected status: {response.status}"
+                    f"Resend returned unexpected status {response.status}: "
+                    f"{response_body}"
                 )
 
             return result
@@ -190,7 +219,7 @@ def send_invitation_email(invitation, token):
             errors="replace",
         )
 
-        logger.error(
+        logger.exception(
             "RESEND API HTTP ERROR: status=%s response=%s",
             error.code,
             error_body,
@@ -201,14 +230,20 @@ def send_invitation_email(invitation, token):
         ) from error
 
     except urllib.error.URLError as error:
-        logger.exception("RESEND CONNECTION ERROR")
+        logger.exception(
+            "RESEND CONNECTION ERROR: %s",
+            error.reason,
+        )
 
         raise RuntimeError(
             f"Could not connect to Resend: {error.reason}"
         ) from error
 
     except Exception:
-        logger.exception("UNEXPECTED RESEND EMAIL ERROR")
+        logger.exception(
+            "UNEXPECTED RESEND EMAIL ERROR: invitation_id=%s",
+            invitation.id,
+        )
         raise
 
 
@@ -378,7 +413,7 @@ class StaffInvitationListCreateView(APIView):
                 {
                     "detail": (
                         "Email could not be sent. "
-                        "Check your Resend configuration."
+                        "Check your Resend configuration and Render logs."
                     )
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
