@@ -18,6 +18,7 @@ import Students from "./pages/Students.jsx";
 import TeacherPortal from "./pages/TeacherPortal.jsx";
 import TeacherSettings from "./pages/TeacherSettings.jsx";
 import Teachers from "./pages/Teachers.jsx";
+import ActivateTeacher from "./pages/ActivateTeacher.jsx";
 
 function getRoleHome(role) {
   switch (role) {
@@ -99,6 +100,11 @@ function App() {
           </RoleRoute>
         }
       />
+
+      <Route
+  path="/activate-teacher/:token"
+  element={<ActivateTeacher />}
+/>
 
       <Route
         path="/students"
