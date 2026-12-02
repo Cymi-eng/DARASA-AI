@@ -1,4 +1,3 @@
-
 from .base import SchoolScopedViewSet
 from .users import UserAccountViewSet
 from .schools import SchoolViewSet
@@ -12,6 +11,11 @@ from .notifications import NotificationViewSet
 from .dashboard import DashboardViewSet
 from .demo import DemoDataViewSet
 from .ai_assistant import AIAssistantView
+
+from .assignments import (
+    AssignmentViewSet,
+    AssignmentSubmissionViewSet,
+)
 
 
 __all__ = [
@@ -28,5 +32,6 @@ __all__ = [
     "DashboardViewSet",
     "DemoDataViewSet",
     "AIAssistantView",
+    "AssignmentViewSet",
+    "AssignmentSubmissionViewSet",
 ]
-
