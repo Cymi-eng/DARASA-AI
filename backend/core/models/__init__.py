@@ -10,6 +10,7 @@ from .fee_ledger import FeeLedgerEntry
 from .fee_allocation import FeeAllocation
 from .notification import Notification
 from .staff_invitation import StaffInvitation
+from .assignment import Assignment, AssignmentSubmission
 
 __all__ = [
     "School",
@@ -23,4 +24,6 @@ __all__ = [
     "FeeAllocation",
     "Notification",
     "StaffInvitation",
+    "Assignment",
+    "AssignmentSubmission",
 ]
