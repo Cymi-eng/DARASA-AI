@@ -272,7 +272,7 @@ function Login() {
                     setUsername(event.target.value)
                   }
                   autoComplete="username"
-                  placeholder="Username or admission number"
+                  placeholder="Username, Admission Number or Email Address"
                   required
                   className="h-[62px] w-full rounded-xl border border-[#d7dad7] bg-white px-5 pl-16 text-[16px] text-[#17382e] shadow-sm outline-none transition placeholder:text-[#899692] focus:border-[#0b5d43] focus:ring-4 focus:ring-[#0b5d43]/10"
                 />
