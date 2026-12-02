@@ -17,6 +17,7 @@ import StudentSettings from "./pages/StudentSettings.jsx";
 import Students from "./pages/Students.jsx";
 import TeacherPortal from "./pages/TeacherPortal.jsx";
 import TeacherSettings from "./pages/TeacherSettings.jsx";
+import TeacherAssignmentsPage from "./pages/TeacherAssignmentsPage.jsx";
 import Teachers from "./pages/Teachers.jsx";
 import ActivateTeacher from "./pages/ActivateTeacher.jsx";
 
@@ -163,6 +164,15 @@ function App() {
       />
 
       <Route
+        path="/teacher-portal/assignments"
+        element={
+          <RoleRoute allowedRoles={["TEACHER"]}>
+            <TeacherAssignmentsPage />
+          </RoleRoute>
+        }
+      />
+
+      <Route
         path="/teacher-portal/settings"
         element={
           <RoleRoute allowedRoles={["TEACHER"]}>
@@ -172,7 +182,10 @@ function App() {
       />
 
       {/* STUDENT */}
-      <Route path="/student-portal" element={<StudentRoute section="overview" />} />
+      <Route
+        path="/student-portal"
+        element={<StudentRoute section="overview" />}
+      />
 
       <Route
         path="/student-portal/progress"

@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -251,7 +252,7 @@ function createQuestion(index) {
   };
 }
 
-function TeacherAssignments({ classrooms }) {
+export function TeacherAssignments({ classrooms }) {
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1031,7 +1032,6 @@ export default function TeacherPortal() {
         </div>
 
         <TeacherAIAssistant />
-        <TeacherAssignments classrooms={classrooms} />
 
         <div className="rounded-2xl border border-[#E4E5DE] bg-white p-5 shadow-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
