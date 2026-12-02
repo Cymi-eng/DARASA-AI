@@ -20,6 +20,7 @@ from core.views import (
     AIAssistantView,
     AssignmentViewSet,
     AssignmentSubmissionViewSet,
+    LearningStreakView,
 )
 
 from core.views.auth import CustomTokenObtainPairView
@@ -39,10 +40,6 @@ from core.views.student_registration import (
     StudentRegistrationClassroomsView,
 )
 
-
-# =====================================================
-# API ROUTER
-# =====================================================
 
 router = DefaultRouter()
 
@@ -69,7 +66,6 @@ router.register(
     basename="demo",
 )
 
-# ASSIGNMENTS
 router.register(
     r"assignments",
     AssignmentViewSet,
@@ -82,10 +78,6 @@ router.register(
     basename="assignment-submissions",
 )
 
-
-# =====================================================
-# MAIN URL PATTERNS
-# =====================================================
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -146,6 +138,13 @@ urlpatterns = [
         "api/dashboard/",
         DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
+    ),
+
+    # LEARNING STREAK
+    path(
+        "api/learning-streak/",
+        LearningStreakView.as_view(),
+        name="learning-streak",
     ),
 
     # AI ASSISTANTS

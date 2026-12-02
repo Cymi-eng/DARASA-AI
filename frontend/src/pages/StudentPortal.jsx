@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Clock3,
   FileText,
+  Flame,
   GraduationCap,
   Loader2,
   RefreshCw,
@@ -416,7 +417,6 @@ function StudentAssignments({ assignments, onRefresh }) {
       setSuccess("Your assignment has been submitted successfully.");
       await onRefresh();
 
-      // Keep the assignment open so the student can see the submitted state.
       setSelectedAssignment((current) => ({
         ...current,
         my_submission: result.data,
@@ -917,6 +917,187 @@ function StudentFees({ ledger, payments, student, onRefresh }) {
 }
 
 /* -------------------------------------------------------
+   STUDENT LEARNING STREAK
+------------------------------------------------------- */
+
+function StudentLearningStreak({ streak }) {
+  const activeDates = useMemo(
+    () =>
+      new Set(
+        (streak?.active_dates || []).map((date) =>
+          typeof date === "string" ? date.slice(0, 10) : ""
+        )
+      ),
+    [streak?.active_dates]
+  );
+
+  const calendarDays = useMemo(() => {
+    const days = [];
+    const today = new Date();
+
+    for (let i = 29; i >= 0; i--) {
+      const date = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() - i
+      );
+
+      const dateKey = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      days.push({
+        key: dateKey,
+        day: date.getDate(),
+        active: activeDates.has(dateKey),
+        isToday: i === 0,
+      });
+    }
+
+    return days;
+  }, [activeDates]);
+
+  const currentStreak = Number(streak?.current_streak || 0);
+  const longestStreak = Number(streak?.longest_streak || 0);
+  const activeDays = Number(streak?.activity_days_last_30_days || 0);
+  const nextMilestone = Number(streak?.next_milestone || 0);
+  const todayActive = Boolean(streak?.today_active);
+
+  return (
+    <section className="overflow-hidden rounded-3xl border border-[#F0E4D2] bg-white shadow-sm">
+      <div className="bg-gradient-to-r from-[#FFF7E9] to-[#FFFDF8] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FCE8C8] text-[#D97706]">
+              <Flame size={27} />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-[#A87937]">
+                Keep learning every day
+              </p>
+              <h2 className="text-xl font-extrabold text-[#17382E]">
+                Your Learning Streak
+              </h2>
+            </div>
+          </div>
+
+          <span className={`rounded-full px-3 py-2 text-xs font-bold ${
+            todayActive
+              ? "bg-[#EAF3EE] text-[#0B5D43]"
+              : "bg-white text-[#9A7600]"
+          }`}>
+            {todayActive ? "Today's activity completed" : "Submit an assignment to continue"}
+          </span>
+        </div>
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-[#F2E5D2] bg-white p-4">
+            <div className="flex items-center gap-2 text-[#D97706]">
+              <Flame size={19} />
+              <span className="text-xs font-bold uppercase tracking-wide text-[#87938D]">
+                Current streak
+              </span>
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-[#17382E]">
+              {currentStreak}
+              <span className="ml-2 text-sm font-semibold text-[#89958F]">
+                {currentStreak === 1 ? "day" : "days"}
+              </span>
+            </p>
+            <p className="mt-1 text-xs text-[#89958F]">Consecutive active days</p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E4E8E2] bg-white p-4">
+            <div className="flex items-center gap-2 text-[#0B5D43]">
+              <Award size={19} />
+              <span className="text-xs font-bold uppercase tracking-wide text-[#87938D]">
+                Longest streak
+              </span>
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-[#17382E]">
+              {longestStreak}
+              <span className="ml-2 text-sm font-semibold text-[#89958F]">
+                {longestStreak === 1 ? "day" : "days"}
+              </span>
+            </p>
+            <p className="mt-1 text-xs text-[#89958F]">Your personal best</p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E4E8E2] bg-white p-4">
+            <div className="flex items-center gap-2 text-[#668B2E]">
+              <CheckCircle2 size={19} />
+              <span className="text-xs font-bold uppercase tracking-wide text-[#87938D]">
+                Active days
+              </span>
+            </div>
+            <p className="mt-2 text-3xl font-extrabold text-[#17382E]">
+              {activeDays}
+              <span className="ml-2 text-sm font-semibold text-[#89958F]">/ 30</span>
+            </p>
+            <p className="mt-1 text-xs text-[#89958F]">In the last 30 days</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-extrabold text-[#17382E]">Your activity calendar</h3>
+            <p className="mt-1 text-xs text-[#89958F]">
+              Each highlighted day represents a successful assignment submission.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-[#89958F]">
+            <span className="h-3 w-3 rounded-sm bg-[#0B5D43]" />
+            Active day
+            <span className="ml-2 h-3 w-3 rounded-sm border border-[#DCE2DD] bg-[#F5F7F4]" />
+            No activity
+          </div>
+        </div>
+
+        <div className="mt-5 grid grid-cols-7 gap-2 sm:grid-cols-10">
+          {calendarDays.map((day) => (
+            <div
+              key={day.key}
+              title={`${day.key}${day.active ? " — Activity completed" : " — No activity"}`}
+              className={`flex aspect-square min-w-0 items-center justify-center rounded-lg border text-xs font-semibold ${
+                day.active
+                  ? "border-[#0B5D43] bg-[#0B5D43] text-white"
+                  : day.isToday
+                    ? "border-[#D5A34D] bg-[#FFF7E9] text-[#9A7600]"
+                    : "border-[#E8ECE7] bg-[#F7F9F6] text-[#9AA49F]"
+              }`}
+            >
+              {day.day}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-[#F7F9F6] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-[#294A3F]">
+              {nextMilestone > 0
+                ? `Next milestone: ${nextMilestone} days`
+                : "Keep up the great work!"}
+            </p>
+            <p className="mt-1 text-xs text-[#7A8982]">
+              {todayActive
+                ? "You've completed today's learning activity. Come back tomorrow to keep your streak going."
+                : "Submit an assignment today to record your learning activity."}
+            </p>
+          </div>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FCE8C8] text-[#D97706]">
+            <Flame size={21} />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------
    OVERVIEW
 ------------------------------------------------------- */
 
@@ -929,6 +1110,7 @@ function StudentOverview({
   notifications,
   adaptiveProfile,
   assignments,
+  streak,
   onOpenAssignments,
 }) {
   const masteryCounts = useMemo(() => ({
@@ -958,6 +1140,8 @@ function StudentOverview({
       </div>
 
       <StudentAIAssistant competencies={competencies} recommendations={recommendations} />
+
+      <StudentLearningStreak streak={streak} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard icon={BarChart3} label="Mastery progress" value={`${percentage}%`} description={`${total} assessments recorded`} />
@@ -1252,6 +1436,7 @@ function StudentPortal({ section = "overview" }) {
   const [recommendations, setRecommendations] = useState([]);
   const [adaptiveProfile, setAdaptiveProfile] = useState(null);
   const [assignments, setAssignments] = useState([]);
+  const [streak, setStreak] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -1285,6 +1470,7 @@ function StudentPortal({ section = "overview" }) {
         setRecommendations([]);
         setAdaptiveProfile(null);
         setAssignments([]);
+        setStreak(null);
         return;
       }
 
@@ -1294,19 +1480,52 @@ function StudentPortal({ section = "overview" }) {
         paymentResult,
         notificationResult,
         assignmentResult,
-      ] = await Promise.all([
+        streakResult,
+      ] = await Promise.allSettled([
         api.get("/competencies/"),
         api.get("/fee-ledger/summary/"),
         api.get("/fee-payments/"),
         api.get("/notifications/"),
         api.get("/assignments/"),
+        api.get("/learning-streak/"),
       ]);
 
-      setCompetencies(getList(competencyResult.data));
-      setLedger(ledgerResult.data);
-      setPayments(getList(paymentResult.data));
-      setNotifications(getList(notificationResult.data));
-      setAssignments(getList(assignmentResult.data));
+      if (competencyResult.status === "fulfilled") {
+        setCompetencies(getList(competencyResult.value.data));
+      } else {
+        setCompetencies([]);
+      }
+
+      if (ledgerResult.status === "fulfilled") {
+        setLedger(ledgerResult.value.data);
+      } else {
+        setLedger(null);
+      }
+
+      if (paymentResult.status === "fulfilled") {
+        setPayments(getList(paymentResult.value.data));
+      } else {
+        setPayments([]);
+      }
+
+      if (notificationResult.status === "fulfilled") {
+        setNotifications(getList(notificationResult.value.data));
+      } else {
+        setNotifications([]);
+      }
+
+      if (assignmentResult.status === "fulfilled") {
+        setAssignments(getList(assignmentResult.value.data));
+      } else {
+        setAssignments([]);
+      }
+
+      if (streakResult.status === "fulfilled") {
+        setStreak(streakResult.value.data);
+      } else {
+        console.error("Learning streak could not be loaded:", streakResult.reason);
+        setStreak(null);
+      }
 
       const [adaptiveResult, recommendationsResult] = await Promise.allSettled([
         api.get(`/students/${studentData.id}/adaptive-profile/`),
@@ -1427,6 +1646,7 @@ function StudentPortal({ section = "overview" }) {
         notifications={notifications}
         adaptiveProfile={adaptiveProfile}
         assignments={assignments}
+        streak={streak}
         onOpenAssignments={() => {
           window.location.href = "/student-portal/assignments";
         }}

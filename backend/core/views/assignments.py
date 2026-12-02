@@ -14,6 +14,8 @@ from core.models import (
     Teacher,
 )
 
+from core.models.learning_streak import record_learning_activity
+
 from core.serializers import (
     AssignmentSerializer,
     AssignmentSubmissionSerializer,
@@ -335,6 +337,9 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                     else None
                 ),
             )
+
+            # Award one learning activity day for this submission.
+            record_learning_activity(student)
 
         return Response(
             AssignmentSubmissionSerializer(submission).data,

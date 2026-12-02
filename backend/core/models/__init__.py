@@ -11,6 +11,7 @@ from .fee_allocation import FeeAllocation
 from .notification import Notification
 from .staff_invitation import StaffInvitation
 from .assignment import Assignment, AssignmentSubmission
+from .learning_streak import LearningStreak, LearningActivity
 
 __all__ = [
     "School",
@@ -26,4 +27,6 @@ __all__ = [
     "StaffInvitation",
     "Assignment",
     "AssignmentSubmission",
+    "LearningStreak",
+    "LearningActivity",
 ]

@@ -1,3 +1,4 @@
+
 from .base import SchoolScopedViewSet
 from .users import UserAccountViewSet
 from .schools import SchoolViewSet
@@ -17,6 +18,8 @@ from .assignments import (
     AssignmentSubmissionViewSet,
 )
 
+from .learning_streak import LearningStreakView
+
 
 __all__ = [
     "SchoolScopedViewSet",
@@ -34,4 +37,5 @@ __all__ = [
     "AIAssistantView",
     "AssignmentViewSet",
     "AssignmentSubmissionViewSet",
+    "LearningStreakView",
 ]
