@@ -44,6 +44,7 @@ const STUDENT_NAVIGATION = [
 
 const TEACHER_NAVIGATION = [
   { label: "Overview", path: "/teacher-portal", icon: LayoutDashboard },
+  { label: "Assignments", path: "/teacher-portal/assignments", icon: ClipboardList },
   { label: "My Classes", path: "/classrooms", icon: School },
   { label: "My Students", path: "/students", icon: GraduationCap },
   { label: "CBC Assessment", path: "/competencies", icon: BookOpenCheck },
