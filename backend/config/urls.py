@@ -18,6 +18,8 @@ from core.views import (
     DashboardViewSet,
     DemoDataViewSet,
     AIAssistantView,
+    AssignmentViewSet,
+    AssignmentSubmissionViewSet,
 )
 
 from core.views.auth import CustomTokenObtainPairView
@@ -44,41 +46,13 @@ from core.views.student_registration import (
 
 router = DefaultRouter()
 
-router.register(
-    r"users",
-    UserAccountViewSet,
-    basename="user",
-)
-
-router.register(
-    r"students",
-    StudentViewSet,
-)
-
-router.register(
-    r"competencies",
-    CompetencyViewSet,
-)
-
-router.register(
-    r"schools",
-    SchoolViewSet,
-)
-
-router.register(
-    r"classrooms",
-    ClassRoomViewSet,
-)
-
-router.register(
-    r"teachers",
-    TeacherViewSet,
-)
-
-router.register(
-    r"fee-payments",
-    FeePaymentViewSet,
-)
+router.register(r"users", UserAccountViewSet, basename="user")
+router.register(r"students", StudentViewSet)
+router.register(r"competencies", CompetencyViewSet)
+router.register(r"schools", SchoolViewSet)
+router.register(r"classrooms", ClassRoomViewSet)
+router.register(r"teachers", TeacherViewSet)
+router.register(r"fee-payments", FeePaymentViewSet)
 
 router.register(
     r"fee-allocations",
@@ -86,20 +60,26 @@ router.register(
     basename="fee-allocation",
 )
 
-router.register(
-    r"fee-ledger",
-    FeeLedgerViewSet,
-)
-
-router.register(
-    r"notifications",
-    NotificationViewSet,
-)
+router.register(r"fee-ledger", FeeLedgerViewSet)
+router.register(r"notifications", NotificationViewSet)
 
 router.register(
     r"demo",
     DemoDataViewSet,
     basename="demo",
+)
+
+# ASSIGNMENTS
+router.register(
+    r"assignments",
+    AssignmentViewSet,
+    basename="assignments",
+)
+
+router.register(
+    r"assignment-submissions",
+    AssignmentSubmissionViewSet,
+    basename="assignment-submissions",
 )
 
 
@@ -108,15 +88,9 @@ router.register(
 # =====================================================
 
 urlpatterns = [
-    path(
-        "admin/",
-        admin.site.urls,
-    ),
+    path("admin/", admin.site.urls),
 
-    # -------------------------------------------------
     # PUBLIC STUDENT REGISTRATION
-    # -------------------------------------------------
-
     path(
         "api/auth/student-register/",
         StudentRegistrationView.as_view(),
@@ -135,10 +109,7 @@ urlpatterns = [
         name="student-registration",
     ),
 
-    # -------------------------------------------------
     # TEACHER INVITATIONS AND ACTIVATION
-    # -------------------------------------------------
-
     path(
         "api/teacher-invitations/",
         StaffInvitationListCreateView.as_view(),
@@ -157,10 +128,7 @@ urlpatterns = [
         name="teacher-activate",
     ),
 
-    # -------------------------------------------------
     # JWT AUTHENTICATION
-    # -------------------------------------------------
-
     path(
         "api/auth/token/",
         CustomTokenObtainPairView.as_view(),
@@ -173,20 +141,14 @@ urlpatterns = [
         name="token_refresh",
     ),
 
-    # -------------------------------------------------
     # DASHBOARD
-    # -------------------------------------------------
-
     path(
         "api/dashboard/",
         DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
     ),
 
-    # -------------------------------------------------
-    # DARASA-AI ASSISTANT
-    # -------------------------------------------------
-
+    # AI ASSISTANTS
     path(
         "api/ai/assistant/",
         AIAssistantView.as_view(),
@@ -199,20 +161,14 @@ urlpatterns = [
         name="role_ai_assistant",
     ),
 
-    # -------------------------------------------------
     # M-PESA CALLBACK
-    # -------------------------------------------------
-
     path(
         "api/mpesa/callback/",
         mpesa_callback,
         name="mpesa_callback",
     ),
 
-    # -------------------------------------------------
     # MAIN API ROUTES
-    # -------------------------------------------------
-
     path(
         "api/",
         include(router.urls),

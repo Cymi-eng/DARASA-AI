@@ -19,7 +19,6 @@ from .assignment import (
     AssignmentGradeSerializer,
 )
 
-
 __all__ = [
     "UserAccountSerializer",
     "StudentAccountSettingsSerializer",

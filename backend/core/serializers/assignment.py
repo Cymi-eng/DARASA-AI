@@ -4,19 +4,17 @@ from core.models import Assignment, AssignmentSubmission
 
 
 class AssignmentSerializer(serializers.ModelSerializer):
-    teacher_name = serializers.CharField(
-        source="teacher.get_full_name",
-        read_only=True,
-    )
     classroom_name = serializers.CharField(
         source="classroom.name",
         read_only=True,
     )
-    grade = serializers.CharField(
+    classroom_grade = serializers.CharField(
         source="classroom.grade",
         read_only=True,
     )
+    teacher_name = serializers.SerializerMethodField()
     submission_count = serializers.SerializerMethodField()
+    my_submission = serializers.SerializerMethodField()
 
     class Meta:
         model = Assignment
@@ -25,7 +23,7 @@ class AssignmentSerializer(serializers.ModelSerializer):
             "school",
             "classroom",
             "classroom_name",
-            "grade",
+            "classroom_grade",
             "teacher",
             "teacher_name",
             "title",
@@ -35,38 +33,53 @@ class AssignmentSerializer(serializers.ModelSerializer):
             "due_date",
             "allow_late_submission",
             "status",
-            "submission_count",
             "created_at",
             "updated_at",
+            "submission_count",
+            "my_submission",
         ]
         read_only_fields = [
+            "id",
             "school",
             "teacher",
             "created_at",
             "updated_at",
+            "submission_count",
+            "my_submission",
         ]
+
+    def get_teacher_name(self, obj):
+        return obj.teacher.get_full_name() or obj.teacher.username
 
     def get_submission_count(self, obj):
         return obj.submissions.count()
 
-    def validate_questions(self, value):
-        if not isinstance(value, list):
-            raise serializers.ValidationError(
-                "Questions must be provided as a list."
-            )
+    def get_my_submission(self, obj):
+        request = self.context.get("request")
 
-        for index, question in enumerate(value):
-            if not isinstance(question, dict):
-                raise serializers.ValidationError(
-                    f"Question {index + 1} must be an object."
-                )
+        if not request or not request.user.is_authenticated:
+            return None
 
-            if not question.get("question"):
-                raise serializers.ValidationError(
-                    f"Question {index + 1} must have question text."
-                )
+        from core.models import Student
 
-        return value
+        student = Student.objects.filter(
+            user=request.user
+        ).first()
+
+        if not student:
+            return None
+
+        submission = obj.submissions.filter(
+            student=student
+        ).first()
+
+        if not submission:
+            return None
+
+        return AssignmentSubmissionSerializer(
+            submission,
+            context=self.context,
+        ).data
 
 
 class AssignmentSubmissionSerializer(serializers.ModelSerializer):
@@ -98,8 +111,11 @@ class AssignmentSubmissionSerializer(serializers.ModelSerializer):
             "graded_at",
         ]
         read_only_fields = [
+            "id",
             "assignment",
             "student",
+            "student_name",
+            "admission_number",
             "submitted_at",
             "status",
             "marks_awarded",
@@ -110,8 +126,7 @@ class AssignmentSubmissionSerializer(serializers.ModelSerializer):
 
     def get_student_name(self, obj):
         return (
-            f"{obj.student.first_name} "
-            f"{obj.student.last_name}"
+            f"{obj.student.first_name} {obj.student.last_name}"
         ).strip()
 
 
@@ -124,11 +139,10 @@ class AssignmentGradeSerializer(serializers.ModelSerializer):
         ]
 
     def validate_marks_awarded(self, value):
-        assignment = self.instance.assignment
-
-        if value > assignment.total_marks:
+        if value > self.instance.assignment.total_marks:
             raise serializers.ValidationError(
-                f"Marks cannot exceed {assignment.total_marks}."
+                f"Marks cannot exceed "
+                f"{self.instance.assignment.total_marks}."
             )
 
         return value
