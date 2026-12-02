@@ -1,5 +1,6 @@
+
 from django.utils import timezone
-from django.shortcuts import get_object_or_404
+from django.db import transaction
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -18,6 +19,83 @@ from core.serializers import (
     AssignmentSubmissionSerializer,
     AssignmentGradeSerializer,
 )
+
+
+def normalize_answer(value):
+    """Normalize text answers for simple case-insensitive matching."""
+    return " ".join(str(value or "").strip().casefold().split())
+
+
+def mark_submission(assignment, answers):
+    """
+    Automatically mark supported objective questions.
+
+    Multiple choice and short answer questions are auto-marked
+    only when the assignment's auto_mark setting is enabled.
+    Long answers always require teacher review.
+    """
+    question_results = {}
+    auto_marks = 0
+
+    for question in assignment.questions:
+        question_id = str(question["id"])
+        question_type = question.get("type", "LONG_ANSWER")
+        max_marks = int(question.get("marks", 0))
+        student_answer = answers.get(question_id, "")
+
+        result = {
+            "question_id": question_id,
+            "question": question.get("question", ""),
+            "type": question_type,
+            "max_marks": max_marks,
+            "marks_awarded": 0,
+            "marking_status": "MANUAL",
+            "is_correct": None,
+        }
+
+        if assignment.auto_mark and question_type == "MULTIPLE_CHOICE":
+            correct_answer = str(question.get("correct_answer", ""))
+            selected_answer = str(student_answer or "")
+
+            is_correct = selected_answer == correct_answer
+            awarded = max_marks if is_correct else 0
+
+            result.update({
+                "marks_awarded": awarded,
+                "marking_status": "AUTO",
+                "is_correct": is_correct,
+            })
+
+            auto_marks += awarded
+
+        elif assignment.auto_mark and question_type == "SHORT_ANSWER":
+            accepted_answer = normalize_answer(
+                question.get("accepted_answer", "")
+            )
+            submitted_answer = normalize_answer(student_answer)
+
+            is_correct = (
+                bool(submitted_answer)
+                and submitted_answer == accepted_answer
+            )
+            awarded = max_marks if is_correct else 0
+
+            result.update({
+                "marks_awarded": awarded,
+                "marking_status": "AUTO",
+                "is_correct": is_correct,
+            })
+
+            auto_marks += awarded
+
+        question_results[question_id] = result
+
+    has_manual_questions = any(
+        result["marking_status"] == "MANUAL"
+        for result in question_results.values()
+    )
+
+    return question_results, auto_marks, has_manual_questions
 
 
 class AssignmentViewSet(viewsets.ModelViewSet):
@@ -158,7 +236,7 @@ class AssignmentViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         if self.get_role() != "TEACHER":
             return Response(
-                {"detail": "Only the assignment teacher can delete it."},
+                {"detail": "Only teachers can delete assignments."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -212,11 +290,51 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        submission = AssignmentSubmission.objects.create(
-            assignment=assignment,
-            student=student,
-            answers=answers,
+        valid_question_ids = {
+            str(question["id"])
+            for question in assignment.questions
+        }
+
+        supplied_question_ids = {
+            str(question_id)
+            for question_id in answers.keys()
+        }
+
+        if not supplied_question_ids.issubset(valid_question_ids):
+            return Response(
+                {"answers": "Your submission contains an unknown question."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        question_results, auto_marks, has_manual_questions = (
+            mark_submission(assignment, answers)
         )
+
+        if has_manual_questions:
+            submission_status = "SUBMITTED"
+            final_marks = None
+            manual_marks = None
+        else:
+            submission_status = "GRADED"
+            final_marks = auto_marks
+            manual_marks = 0
+
+        with transaction.atomic():
+            submission = AssignmentSubmission.objects.create(
+                assignment=assignment,
+                student=student,
+                answers=answers,
+                question_results=question_results,
+                auto_marks_awarded=auto_marks,
+                manual_marks_awarded=manual_marks,
+                marks_awarded=final_marks,
+                status=submission_status,
+                graded_at=(
+                    timezone.now()
+                    if submission_status == "GRADED"
+                    else None
+                ),
+            )
 
         return Response(
             AssignmentSubmissionSerializer(submission).data,
@@ -335,6 +453,12 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if submission.status == "GRADED":
+            return Response(
+                {"detail": "This submission has already been graded."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serializer = AssignmentGradeSerializer(
             submission,
             data=request.data,
@@ -343,11 +467,51 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
 
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
-            status="GRADED",
-            graded_by=request.user,
-            graded_at=timezone.now(),
-        )
+        if "manual_marks_awarded" not in request.data:
+            return Response(
+                {
+                    "manual_marks_awarded": (
+                        "Please provide marks for the questions "
+                        "requiring manual review."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        manual_marks = serializer.validated_data[
+            "manual_marks_awarded"
+        ]
+
+        auto_marks = submission.auto_marks_awarded or 0
+        final_marks = auto_marks + manual_marks
+
+        if final_marks > submission.assignment.total_marks:
+            return Response(
+                {"detail": "The final score exceeds the assignment total."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            submission.manual_marks_awarded = manual_marks
+            submission.marks_awarded = final_marks
+            submission.feedback = serializer.validated_data.get(
+                "feedback",
+                submission.feedback,
+            )
+            submission.status = "GRADED"
+            submission.graded_by = request.user
+            submission.graded_at = timezone.now()
+
+            submission.save(
+                update_fields=[
+                    "manual_marks_awarded",
+                    "marks_awarded",
+                    "feedback",
+                    "status",
+                    "graded_by",
+                    "graded_at",
+                ]
+            )
 
         return Response(
             AssignmentSubmissionSerializer(submission).data
