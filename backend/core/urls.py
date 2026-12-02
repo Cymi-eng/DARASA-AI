@@ -1,12 +1,11 @@
 
-from django.urls import path
-from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from django.contrib import admin
+from django.urls import include, path
 
-from .views import (
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from core.views import (
     UserAccountViewSet,
     StudentViewSet,
     CompetencyViewSet,
@@ -14,107 +13,104 @@ from .views import (
     ClassRoomViewSet,
     TeacherViewSet,
     FeePaymentViewSet,
-    DashboardViewSet,
+    FeeLedgerViewSet,
+    NotificationViewSet,
+    DashboardView,
+    DemoDataViewSet,
+    AIAssistantView,
 )
 
-from .views.student_registration import (
-    StudentRegistrationClassroomsView,
+from core.views.auth import CustomTokenObtainPairView
+from core.views.fee_allocations import FeeAllocationViewSet
+from core.views.mpesa import mpesa_callback
+from core.views.role_assistant import RoleAIAssistantView
+from core.views.student_registration import (
     StudentRegistrationView,
+    StudentRegistrationClassroomsView,
 )
 
-from .views.fee_allocations import FeeAllocationViewSet
-from .views.role_ai_assistant import RoleAIAssistantView
 
-
-# API Router
 router = DefaultRouter()
 
-router.register(
-    r"users",
-    UserAccountViewSet,
-    basename="user",
-)
-
-router.register(
-    r"students",
-    StudentViewSet,
-)
-
-router.register(
-    r"competencies",
-    CompetencyViewSet,
-)
-
-router.register(
-    r"schools",
-    SchoolViewSet,
-)
-
-router.register(
-    r"classrooms",
-    ClassRoomViewSet,
-)
-
-router.register(
-    r"teachers",
-    TeacherViewSet,
-)
-
-router.register(
-    r"fee-payments",
-    FeePaymentViewSet,
-)
-
+router.register(r"users", UserAccountViewSet, basename="users")
+router.register(r"students", StudentViewSet, basename="students")
+router.register(r"competencies", CompetencyViewSet, basename="competencies")
+router.register(r"schools", SchoolViewSet, basename="schools")
+router.register(r"classrooms", ClassRoomViewSet, basename="classrooms")
+router.register(r"teachers", TeacherViewSet, basename="teachers")
+router.register(r"fee-payments", FeePaymentViewSet, basename="fee-payments")
 router.register(
     r"fee-allocations",
     FeeAllocationViewSet,
-    basename="fee-allocation",
+    basename="fee-allocations",
 )
+router.register(r"fee-ledger", FeeLedgerViewSet, basename="fee-ledger")
+router.register(
+    r"notifications",
+    NotificationViewSet,
+    basename="notifications",
+)
+router.register(r"demo", DemoDataViewSet, basename="demo")
 
 
-# API URL Patterns
 urlpatterns = [
+    path("admin/", admin.site.urls),
+
     # Authentication
     path(
-        "auth/token/",
-        TokenObtainPairView.as_view(),
+        "api/auth/token/",
+        CustomTokenObtainPairView.as_view(),
         name="token_obtain_pair",
     ),
-
     path(
-        "auth/token/refresh/",
+        "api/auth/token/refresh/",
         TokenRefreshView.as_view(),
         name="token_refresh",
     ),
 
-    # Public student registration
+    # Student registration
     path(
-        "auth/student-register/",
+        "api/auth/student-register/",
         StudentRegistrationView.as_view(),
-        name="student_register",
+        name="student-register",
     ),
-
-    # Public classroom list for student registration
     path(
-        "auth/registration-classrooms/",
+        "api/auth/registration-classrooms/",
         StudentRegistrationClassroomsView.as_view(),
-        name="registration_classrooms",
+        name="registration-classrooms",
+    ),
+    path(
+        "api/auth/register/student/",
+        StudentRegistrationView.as_view(),
+        name="legacy-student-register",
     ),
 
     # Dashboard
     path(
-        "dashboard/",
-        DashboardViewSet.as_view({"get": "list"}),
+        "api/dashboard/",
+        DashboardView.as_view(),
         name="dashboard",
     ),
 
-    # AI Assistant
+    # AI assistants
     path(
-        "ai/role-assistant/",
-        RoleAIAssistantView.as_view(),
-        name="role_ai_assistant",
+        "api/ai/assistant/",
+        AIAssistantView.as_view(),
+        name="ai-assistant",
     ),
-]
+    path(
+        "api/ai/role-assistant/",
+        RoleAIAssistantView.as_view(),
+        name="role-ai-assistant",
+    ),
 
-# ViewSet routes
-urlpatterns += router.urls
+    # M-Pesa
+    path(
+        "api/mpesa/callback/",
+        mpesa_callback,
+        name="mpesa-callback",
+    ),
+
+    # API router
+    path("api/", include(router.urls)),
+]

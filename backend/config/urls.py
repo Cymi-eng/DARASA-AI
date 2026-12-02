@@ -3,15 +3,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
-from core.views.staff_invitations import (
-    StaffInvitationListCreateView,
-    StaffInvitationActionView,
-    TeacherActivationView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from core.views import (
     UserAccountViewSet,
@@ -26,6 +18,14 @@ from core.views import (
     DashboardViewSet,
     DemoDataViewSet,
     AIAssistantView,
+)
+
+from core.views.auth import CustomTokenObtainPairView
+
+from core.views.staff_invitations import (
+    StaffInvitationListCreateView,
+    StaffInvitationActionView,
+    TeacherActivationView,
 )
 
 from core.views.fee_allocations import FeeAllocationViewSet
@@ -117,7 +117,6 @@ urlpatterns = [
     # PUBLIC STUDENT REGISTRATION
     # -------------------------------------------------
 
-    # Main student registration endpoint
     path(
         "api/auth/student-register/",
         StudentRegistrationView.as_view(),
@@ -125,33 +124,37 @@ urlpatterns = [
     ),
 
     path(
-    "api/teacher-invitations/",
-    StaffInvitationListCreateView.as_view(),
-    name="teacher-invitations",
-),
-path(
-    "api/teacher-invitations/<int:pk>/<str:action>/",
-    StaffInvitationActionView.as_view(),
-    name="teacher-invitation-action",
-),
-path(
-    "api/auth/teacher-activate/<str:token>/",
-    TeacherActivationView.as_view(),
-    name="teacher-activate",
-),
-
-    # Public classroom list for student registration
-    path(
         "api/auth/registration-classrooms/",
         StudentRegistrationClassroomsView.as_view(),
         name="registration_classrooms",
     ),
 
-    # Legacy student registration URL (preserved)
     path(
         "api/auth/register/student/",
         StudentRegistrationView.as_view(),
         name="student-registration",
+    ),
+
+    # -------------------------------------------------
+    # TEACHER INVITATIONS AND ACTIVATION
+    # -------------------------------------------------
+
+    path(
+        "api/teacher-invitations/",
+        StaffInvitationListCreateView.as_view(),
+        name="teacher-invitations",
+    ),
+
+    path(
+        "api/teacher-invitations/<int:pk>/<str:action>/",
+        StaffInvitationActionView.as_view(),
+        name="teacher-invitation-action",
+    ),
+
+    path(
+        "api/auth/teacher-activate/<str:token>/",
+        TeacherActivationView.as_view(),
+        name="teacher-activate",
     ),
 
     # -------------------------------------------------
@@ -160,7 +163,7 @@ path(
 
     path(
         "api/auth/token/",
-        TokenObtainPairView.as_view(),
+        CustomTokenObtainPairView.as_view(),
         name="token_obtain_pair",
     ),
 
