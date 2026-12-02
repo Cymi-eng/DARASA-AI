@@ -24,13 +24,10 @@ function getRoleHome(role) {
   switch (role) {
     case "STUDENT":
       return "/student-portal";
-
     case "TEACHER":
       return "/teacher-portal";
-
     case "BURSAR":
       return "/finance";
-
     case "PLATFORM_ADMIN":
     case "ADMIN":
     default:
@@ -41,13 +38,8 @@ function getRoleHome(role) {
 function RoleRoute({ allowedRoles, children }) {
   const { isAuthenticated, user } = useAuth();
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (!user) {
-    return null;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!user) return null;
 
   if (!allowedRoles.includes(user.role)) {
     return <Navigate to={getRoleHome(user.role)} replace />;
@@ -59,13 +51,8 @@ function RoleRoute({ allowedRoles, children }) {
 function LoginRoute() {
   const { isAuthenticated, user } = useAuth();
 
-  if (!isAuthenticated) {
-    return <Login />;
-  }
-
-  if (!user) {
-    return null;
-  }
+  if (!isAuthenticated) return <Login />;
+  if (!user) return null;
 
   return <Navigate to={getRoleHome(user.role)} replace />;
 }
@@ -81,17 +68,15 @@ function StudentRoute({ section = "overview" }) {
 function App() {
   return (
     <Routes>
-      {/* AUTH */}
-
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/student-register" element={<StudentRegister />} />
 
       <Route
-        path="/student-register"
-        element={<StudentRegister />}
+        path="/activate-teacher/:token"
+        element={<ActivateTeacher />}
       />
 
       {/* ADMIN */}
-
       <Route
         path="/dashboard"
         element={
@@ -102,20 +87,9 @@ function App() {
       />
 
       <Route
-  path="/activate-teacher/:token"
-  element={<ActivateTeacher />}
-/>
-
-      <Route
         path="/students"
         element={
-          <RoleRoute
-            allowedRoles={[
-              "ADMIN",
-              "PLATFORM_ADMIN",
-              "TEACHER",
-            ]}
-          >
+          <RoleRoute allowedRoles={["ADMIN", "PLATFORM_ADMIN", "TEACHER"]}>
             <Students />
           </RoleRoute>
         }
@@ -124,13 +98,7 @@ function App() {
       <Route
         path="/classrooms"
         element={
-          <RoleRoute
-            allowedRoles={[
-              "ADMIN",
-              "PLATFORM_ADMIN",
-              "TEACHER",
-            ]}
-          >
+          <RoleRoute allowedRoles={["ADMIN", "PLATFORM_ADMIN", "TEACHER"]}>
             <Classrooms />
           </RoleRoute>
         }
@@ -148,13 +116,7 @@ function App() {
       <Route
         path="/competencies"
         element={
-          <RoleRoute
-            allowedRoles={[
-              "ADMIN",
-              "PLATFORM_ADMIN",
-              "TEACHER",
-            ]}
-          >
+          <RoleRoute allowedRoles={["ADMIN", "PLATFORM_ADMIN", "TEACHER"]}>
             <Competencies />
           </RoleRoute>
         }
@@ -172,30 +134,18 @@ function App() {
       <Route
         path="/finance"
         element={
-          <RoleRoute
-            allowedRoles={[
-              "ADMIN",
-              "PLATFORM_ADMIN",
-              "BURSAR",
-            ]}
-          >
+          <RoleRoute allowedRoles={["ADMIN", "PLATFORM_ADMIN", "BURSAR"]}>
             <Finance />
           </RoleRoute>
         }
       />
 
       {/* AI ASSISTANT */}
-
       <Route
         path="/ai-assistant"
         element={
           <RoleRoute
-            allowedRoles={[
-              "ADMIN",
-              "PLATFORM_ADMIN",
-              "TEACHER",
-              "STUDENT",
-            ]}
+            allowedRoles={["ADMIN", "PLATFORM_ADMIN", "TEACHER", "STUDENT"]}
           >
             <AIAssistant />
           </RoleRoute>
@@ -203,7 +153,6 @@ function App() {
       />
 
       {/* TEACHER */}
-
       <Route
         path="/teacher-portal"
         element={
@@ -223,11 +172,7 @@ function App() {
       />
 
       {/* STUDENT */}
-
-      <Route
-        path="/student-portal"
-        element={<StudentRoute section="overview" />}
-      />
+      <Route path="/student-portal" element={<StudentRoute section="overview" />} />
 
       <Route
         path="/student-portal/progress"
@@ -237,6 +182,11 @@ function App() {
       <Route
         path="/student-portal/assessments"
         element={<StudentRoute section="assessments" />}
+      />
+
+      <Route
+        path="/student-portal/assignments"
+        element={<StudentRoute section="assignments" />}
       />
 
       <Route
@@ -263,12 +213,7 @@ function App() {
         }
       />
 
-      {/* FALLBACK */}
-
-      <Route
-        path="*"
-        element={<Navigate to="/login" replace />}
-      />
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }

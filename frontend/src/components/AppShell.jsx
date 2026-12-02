@@ -1,7 +1,9 @@
+
 import {
   BarChart3,
   Bell,
   BookOpenCheck,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   GraduationCap,
@@ -20,128 +22,46 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const ADMIN_NAVIGATION = [
-  {
-    label: "Overview",
-    path: "/dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "Students",
-    path: "/students",
-    icon: GraduationCap,
-  },
-  {
-    label: "Classrooms",
-    path: "/classrooms",
-    icon: School,
-  },
-  {
-    label: "Teachers",
-    path: "/teachers",
-    icon: Users,
-  },
-  {
-    label: "CBC Assessment",
-    path: "/competencies",
-    icon: BookOpenCheck,
-  },
-  {
-    label: "Analytics",
-    path: "/analytics",
-    icon: BarChart3,
-  },
-  {
-    label: "Finance",
-    path: "/finance",
-    icon: Wallet,
-  },
+  { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
+  { label: "Students", path: "/students", icon: GraduationCap },
+  { label: "Classrooms", path: "/classrooms", icon: School },
+  { label: "Teachers", path: "/teachers", icon: Users },
+  { label: "CBC Assessment", path: "/competencies", icon: BookOpenCheck },
+  { label: "Analytics", path: "/analytics", icon: BarChart3 },
+  { label: "Finance", path: "/finance", icon: Wallet },
 ];
 
 const STUDENT_NAVIGATION = [
-  {
-    label: "Overview",
-    path: "/student-portal",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "My Progress",
-    path: "/student-portal/progress",
-    icon: GraduationCap,
-  },
-  {
-    label: "My Assessments",
-    path: "/student-portal/assessments",
-    icon: BookOpenCheck,
-  },
-  {
-    label: "Recommendations",
-    path: "/student-portal/recommendations",
-    icon: BarChart3,
-  },
-  {
-    label: "Fees",
-    path: "/student-portal/fees",
-    icon: Wallet,
-  },
-  {
-    label: "Notifications",
-    path: "/student-portal/notifications",
-    icon: Bell,
-  },
-  {
-    label: "Settings",
-    path: "/student-portal/settings",
-    icon: Settings,
-  },
+  { label: "Overview", path: "/student-portal", icon: LayoutDashboard },
+  { label: "My Progress", path: "/student-portal/progress", icon: GraduationCap },
+  { label: "My Assessments", path: "/student-portal/assessments", icon: BookOpenCheck },
+  { label: "Assignments", path: "/student-portal/assignments", icon: ClipboardList },
+  { label: "Recommendations", path: "/student-portal/recommendations", icon: BarChart3 },
+  { label: "Fees", path: "/student-portal/fees", icon: Wallet },
+  { label: "Notifications", path: "/student-portal/notifications", icon: Bell },
+  { label: "Settings", path: "/student-portal/settings", icon: Settings },
 ];
 
 const TEACHER_NAVIGATION = [
-  {
-    label: "Overview",
-    path: "/teacher-portal",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "My Classes",
-    path: "/classrooms",
-    icon: School,
-  },
-  {
-    label: "My Students",
-    path: "/students",
-    icon: GraduationCap,
-  },
-  {
-    label: "CBC Assessment",
-    path: "/competencies",
-    icon: BookOpenCheck,
-  },
-  {
-    label: "Settings",
-    path: "/teacher-portal/settings",
-    icon: Settings,
-  },
+  { label: "Overview", path: "/teacher-portal", icon: LayoutDashboard },
+  { label: "My Classes", path: "/classrooms", icon: School },
+  { label: "My Students", path: "/students", icon: GraduationCap },
+  { label: "CBC Assessment", path: "/competencies", icon: BookOpenCheck },
+  { label: "Settings", path: "/teacher-portal/settings", icon: Settings },
 ];
 
 const BURSAR_NAVIGATION = [
-  {
-    label: "Finance",
-    path: "/finance",
-    icon: Wallet,
-  },
+  { label: "Finance", path: "/finance", icon: Wallet },
 ];
 
 function getNavigationForRole(role) {
   switch (role) {
     case "STUDENT":
       return STUDENT_NAVIGATION;
-
     case "TEACHER":
       return TEACHER_NAVIGATION;
-
     case "BURSAR":
       return BURSAR_NAVIGATION;
-
     case "ADMIN":
     case "PLATFORM_ADMIN":
     default:
@@ -153,16 +73,12 @@ function getRoleLabel(role) {
   switch (role) {
     case "STUDENT":
       return "Student";
-
     case "TEACHER":
       return "Teacher";
-
     case "BURSAR":
       return "Bursar";
-
     case "PLATFORM_ADMIN":
       return "Platform Admin";
-
     case "ADMIN":
     default:
       return "Administrator";
@@ -173,16 +89,12 @@ function getRoleWorkspace(role) {
   switch (role) {
     case "STUDENT":
       return "Student Workspace";
-
     case "TEACHER":
       return "Teacher Workspace";
-
     case "BURSAR":
       return "Finance Workspace";
-
     case "PLATFORM_ADMIN":
       return "Platform Workspace";
-
     case "ADMIN":
     default:
       return "School Workspace";
@@ -193,13 +105,10 @@ function getRoleHome(role) {
   switch (role) {
     case "STUDENT":
       return "/student-portal";
-
     case "TEACHER":
       return "/teacher-portal";
-
     case "BURSAR":
       return "/finance";
-
     case "ADMIN":
     case "PLATFORM_ADMIN":
     default:
@@ -208,17 +117,9 @@ function getRoleHome(role) {
 }
 
 function getDisplayName(user) {
-  if (!user) {
-    return "User";
-  }
-
-  if (user.full_name) {
-    return user.full_name;
-  }
-
-  if (user.name) {
-    return user.name;
-  }
+  if (!user) return "User";
+  if (user.full_name) return user.full_name;
+  if (user.name) return user.name;
 
   if (user.first_name || user.last_name) {
     return `${user.first_name || ""} ${user.last_name || ""}`.trim();
@@ -230,9 +131,7 @@ function getDisplayName(user) {
 function getInitials(user) {
   const name = getDisplayName(user);
 
-  if (!name || name === "User") {
-    return "DS";
-  }
+  if (!name || name === "User") return "DS";
 
   const parts = name.trim().split(/\s+/);
 
@@ -244,10 +143,7 @@ function getInitials(user) {
 }
 
 function getSchoolName(user) {
-  if (!user) {
-    return "Darasa-AI";
-  }
-
+  if (!user) return "Darasa-AI";
   return user.school_name || user.school?.name || "Darasa-AI";
 }
 
@@ -280,9 +176,7 @@ function AppShell({ children }) {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setSidebarOpen(false);
-      }
+      if (event.key === "Escape") setSidebarOpen(false);
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -294,10 +188,7 @@ function AppShell({ children }) {
 
   const handleLogout = () => {
     logout();
-
-    navigate("/login", {
-      replace: true,
-    });
+    navigate("/login", { replace: true });
   };
 
   const handleBrandClick = () => {
@@ -306,8 +197,6 @@ function AppShell({ children }) {
 
   return (
     <div className="min-h-screen bg-[#F5F7F3] text-[#17382E]">
-      {/* MOBILE OVERLAY */}
-
       {sidebarOpen && (
         <button
           type="button"
@@ -317,22 +206,16 @@ function AppShell({ children }) {
         />
       )}
 
-      {/* SIDEBAR */}
-
       <aside
         className={[
           "fixed inset-y-0 left-0 z-50 flex flex-col",
-          "border-r border-[#E4E8E2]",
-          "bg-white",
-          "transition-all duration-300",
+          "border-r border-[#E4E8E2] bg-white transition-all duration-300",
           collapsed ? "w-[76px]" : "w-[264px]",
           sidebarOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0",
         ].join(" ")}
       >
-        {/* BRAND */}
-
         <div
           className={[
             "flex h-[76px] items-center border-b border-[#E8EBE6]",
@@ -356,7 +239,6 @@ function AppShell({ children }) {
                 <p className="text-[17px] font-extrabold tracking-tight text-[#17382E]">
                   Darasa-AI
                 </p>
-
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8A9691]">
                   Education OS
                 </p>
@@ -374,8 +256,6 @@ function AppShell({ children }) {
           </button>
         </div>
 
-        {/* WORKSPACE IDENTITY */}
-
         {!collapsed && (
           <div className="border-b border-[#E8EBE6] px-5 py-4">
             <div className="rounded-xl bg-[#F3F7F3] px-3.5 py-3">
@@ -392,7 +272,6 @@ function AppShell({ children }) {
                   <p className="truncate text-xs font-bold text-[#26493D]">
                     {roleLabel}
                   </p>
-
                   <p className="truncate text-[11px] text-[#82908A]">
                     {workspaceLabel}
                   </p>
@@ -401,8 +280,6 @@ function AppShell({ children }) {
             </div>
           </div>
         )}
-
-        {/* NAVIGATION */}
 
         <div className="flex-1 overflow-y-auto px-3 py-5">
           {!collapsed && (
@@ -414,7 +291,6 @@ function AppShell({ children }) {
           <nav className="space-y-1">
             {navigation.map((item) => {
               const Icon = item.icon;
-
               const active = isActivePath(item.path, location.pathname);
 
               return (
@@ -458,11 +334,7 @@ function AppShell({ children }) {
           </nav>
         </div>
 
-        {/* SIDEBAR FOOTER */}
-
         <div className="border-t border-[#E8EBE6] p-3">
-          {/* SIGN OUT */}
-
           <button
             type="button"
             onClick={handleLogout}
@@ -475,13 +347,10 @@ function AppShell({ children }) {
             ].join(" ")}
           >
             <LogOut size={18} />
-
             {!collapsed && (
               <span className="text-sm font-medium">Sign out</span>
             )}
           </button>
-
-          {/* COLLAPSE */}
 
           <button
             type="button"
@@ -494,7 +363,6 @@ function AppShell({ children }) {
             ) : (
               <>
                 <ChevronLeft size={17} />
-
                 <span className="ml-2 text-xs font-semibold">Collapse</span>
               </>
             )}
@@ -502,16 +370,12 @@ function AppShell({ children }) {
         </div>
       </aside>
 
-      {/* MAIN AREA */}
-
       <div
         className={[
           "min-h-screen transition-all duration-300",
           collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]",
         ].join(" ")}
       >
-        {/* HEADER */}
-
         <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E4E8E2] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -527,18 +391,13 @@ function AppShell({ children }) {
               <p className="truncate text-[11px] font-bold uppercase tracking-[0.14em] text-[#98A39E]">
                 {workspaceLabel}
               </p>
-
               <p className="truncate text-sm font-semibold text-[#294A3F]">
                 {schoolName}
               </p>
             </div>
           </div>
 
-          {/* HEADER RIGHT */}
-
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* NOTIFICATIONS */}
-
             <button
               type="button"
               onClick={() => {
@@ -552,14 +411,11 @@ function AppShell({ children }) {
               <Bell size={18} />
             </button>
 
-            {/* DESKTOP PROFILE */}
-
             <div className="hidden items-center gap-2.5 sm:flex">
               <div className="text-right">
                 <p className="max-w-[160px] truncate text-xs font-bold text-[#294A3F]">
                   {displayName}
                 </p>
-
                 <p className="text-[11px] text-[#8A9691]">{roleLabel}</p>
               </div>
 
@@ -568,15 +424,11 @@ function AppShell({ children }) {
               </div>
             </div>
 
-            {/* MOBILE PROFILE */}
-
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B5D43] text-xs font-extrabold text-white sm:hidden">
               {initials}
             </div>
           </div>
         </header>
-
-        {/* PAGE CONTENT */}
 
         <main className="min-h-[calc(100vh-76px)] px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
           {children}
