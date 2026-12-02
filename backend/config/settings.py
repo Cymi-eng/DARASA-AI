@@ -1,3 +1,4 @@
+
 """
 Django settings for config project.
 """
@@ -7,8 +8,13 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from dotenv import load_dotenv
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load backend/.env before reading environment variables.
+load_dotenv(BASE_DIR / ".env")
 
 
 def env_bool(name, default=False):
@@ -32,7 +38,6 @@ def env_list(name, default=""):
 # Core configuration
 # =============================================================================
 
-# Debug is OFF unless explicitly enabled (set DJANGO_DEBUG=True locally).
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "").strip()
@@ -172,6 +177,12 @@ AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": (
             "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
             "NumericPasswordValidator"
         ),
     },
@@ -238,7 +249,6 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 
-    # Supports ?page_size=N (capped at 1000). See core/pagination.py.
     "DEFAULT_PAGINATION_CLASS": "core.pagination.FlexiblePagination",
 
     "PAGE_SIZE": 25,
@@ -253,8 +263,6 @@ REST_FRAMEWORK = {
         "user": "300/minute",
     },
 
-    # Number of proxies in front of the app (Render uses one), so the
-    # real client IP is used for throttling.
     "NUM_PROXIES": int(os.getenv("DJANGO_NUM_PROXIES", "1")),
 }
 
@@ -283,11 +291,16 @@ SECURE_PROXY_SSL_HEADER = (
     "https",
 )
 
-# Redirect to HTTPS in production unless explicitly overridden.
-SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
+SECURE_SSL_REDIRECT = env_bool(
+    "DJANGO_SECURE_SSL_REDIRECT",
+    not DEBUG,
+)
 
 SECURE_HSTS_SECONDS = int(
-    os.getenv("DJANGO_SECURE_HSTS_SECONDS", "0" if DEBUG else "31536000")
+    os.getenv(
+        "DJANGO_SECURE_HSTS_SECONDS",
+        "0" if DEBUG else "31536000",
+    )
 )
 
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
@@ -340,25 +353,56 @@ MPESA_PASSKEY = os.getenv("MPESA_PASSKEY", "")
 
 MPESA_CALLBACK_URL = os.getenv("MPESA_CALLBACK_URL", "")
 
-MPESA_ENVIRONMENT = os.getenv("MPESA_ENVIRONMENT", "sandbox").strip().lower()
+MPESA_ENVIRONMENT = os.getenv(
+    "MPESA_ENVIRONMENT",
+    "sandbox",
+).strip().lower()
 
-# Email configuration
+
+# =============================================================================
+# Email configuration — Gmail SMTP
+# =============================================================================
+
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",
     "http://localhost:5173",
 ).rstrip("/")
 
-if DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv(
+    "EMAIL_HOST",
+    "smtp.gmail.com",
+)
 
-EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+
+EMAIL_USE_SSL = False
+
+EMAIL_HOST_USER = os.getenv(
+    "EMAIL_HOST_USER",
+    "",
+).strip()
+
+EMAIL_HOST_PASSWORD = os.getenv(
+    "EMAIL_HOST_PASSWORD",
+    "",
+).replace(" ", "")
+
 DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL",
-    "Darasa-AI <no-reply@darasa-ai.com>",
+    EMAIL_HOST_USER or "Darasa-AI <no-reply@darasa-ai.com>",
 )
+
+if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = (
+        "django.core.mail.backends.smtp.EmailBackend"
+    )
+elif DEBUG:
+    EMAIL_BACKEND = (
+        "django.core.mail.backends.console.EmailBackend"
+    )
+else:
+    EMAIL_BACKEND = (
+        "django.core.mail.backends.smtp.EmailBackend"
+    )
