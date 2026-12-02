@@ -18,6 +18,8 @@ from core.views import (
     DashboardView,
     DemoDataViewSet,
     AIAssistantView,
+    AssignmentViewSet,
+    AssignmentSubmissionViewSet,
 )
 
 from core.views.auth import CustomTokenObtainPairView
@@ -51,6 +53,18 @@ router.register(
     basename="notifications",
 )
 router.register(r"demo", DemoDataViewSet, basename="demo")
+
+# Assignments
+router.register(
+    r"assignments",
+    AssignmentViewSet,
+    basename="assignments",
+)
+router.register(
+    r"assignment-submissions",
+    AssignmentSubmissionViewSet,
+    basename="assignment-submissions",
+)
 
 
 urlpatterns = [
