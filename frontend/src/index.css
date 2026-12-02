@@ -1,3 +1,5 @@
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap");
 @import "tailwindcss";
 
 /* ================================================================
@@ -16,16 +18,24 @@
   --darasa-input-bg: #ffffff;
   --darasa-input-text: #17382e;
 
+  --darasa-accent: #1f6b4f;
+  --darasa-accent-dark: #174d3b;
   --darasa-accent-soft: #eaf4ee;
+
+  --darasa-gold: #d9a441;
+  --darasa-danger: #dc6262;
 
   --darasa-shadow:
     0 10px 30px rgba(23, 56, 46, 0.06);
 
+  --darasa-shadow-hover:
+    0 16px 38px rgba(23, 56, 46, 0.10);
+
+  --darasa-radius: 20px;
   --darasa-density: 1;
 
   color-scheme: light;
 }
-
 
 /* ================================================================
    BASE
@@ -40,12 +50,18 @@ body,
 html {
   background: var(--darasa-page-bg);
   color: var(--darasa-text);
+  font-family: "Inter", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
   background: var(--darasa-page-bg);
   color: var(--darasa-text);
+  font-family: "Inter", sans-serif;
   transition:
     background-color 220ms ease,
     color 220ms ease;
@@ -58,6 +74,65 @@ select {
   font: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* ================================================================
+   DASHBOARD DESIGN UTILITIES
+   ================================================================ */
+
+.darasa-dashboard-card {
+  background: var(--darasa-surface);
+  border: 1px solid var(--darasa-border);
+  border-radius: var(--darasa-radius);
+  box-shadow: var(--darasa-shadow);
+  transition:
+    box-shadow 180ms ease,
+    transform 180ms ease,
+    border-color 180ms ease;
+}
+
+.darasa-dashboard-card:hover {
+  border-color: #d4e2d8;
+  box-shadow: var(--darasa-shadow-hover);
+}
+
+.darasa-dashboard-muted {
+  color: var(--darasa-text-muted);
+}
+
+.darasa-dashboard-accent {
+  color: var(--darasa-accent);
+}
+
+.darasa-dashboard-surface {
+  background: var(--darasa-surface-soft);
+}
+
+.darasa-dashboard-gradient {
+  background:
+    linear-gradient(135deg, #174d3b 0%, #247454 55%, #328b66 100%);
+}
+
+.darasa-dashboard-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd8cf transparent;
+}
+
+.darasa-dashboard-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.darasa-dashboard-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd8cf;
+  border-radius: 999px;
+}
 
 /* ================================================================
    DARK MODE
@@ -71,14 +146,12 @@ body.darasa-dark {
   color: #e8f1ec;
 }
 
-
 /* Main application surfaces */
 
 html.dark .bg-white,
 body.darasa-dark .bg-white {
   background-color: #0d2119 !important;
 }
-
 
 /* Soft backgrounds */
 
@@ -95,7 +168,6 @@ body.darasa-dark .bg-\[\#F3F5F2\] {
   background-color: #10291f !important;
 }
 
-
 /* Main text */
 
 html.dark .text-\[\#17382E\],
@@ -109,10 +181,8 @@ body.darasa-dark .text-\[\#405650\] {
   color: #e8f1ec !important;
 }
 
-
 /* Muted text */
 
-html.dark .text-\[\#718079\],
 html.dark .text-\[\#718079\],
 html.dark .text-\[\#64736D\],
 html.dark .text-\[\#687770\],
@@ -126,7 +196,6 @@ body.darasa-dark .text-\[\#7B8984\] {
   color: #a7b9b0 !important;
 }
 
-
 /* Borders */
 
 html.dark .border-\[\#E2E8E3\],
@@ -139,7 +208,6 @@ body.darasa-dark .border-\[\#DCE4DF\],
 body.darasa-dark .border-\[\#E9EDE9\] {
   border-color: #244136 !important;
 }
-
 
 /* Inputs */
 
@@ -161,7 +229,6 @@ body.darasa-dark textarea::placeholder {
   color: #81968c !important;
 }
 
-
 /* Accent soft surfaces */
 
 html.dark .bg-\[\#EAF4EE\],
@@ -171,7 +238,6 @@ body.darasa-dark .bg-\[\#EEF9F2\] {
   background-color: #143d2d !important;
 }
 
-
 /* Shadows */
 
 html.dark .shadow-sm,
@@ -180,6 +246,23 @@ body.darasa-dark .shadow-sm {
     0 10px 30px rgba(0, 0, 0, 0.18) !important;
 }
 
+/* Dashboard utilities in dark mode */
+
+html.dark .darasa-dashboard-card,
+body.darasa-dark .darasa-dashboard-card {
+  background: #0d2119;
+  border-color: #244136;
+}
+
+html.dark .darasa-dashboard-surface,
+body.darasa-dark .darasa-dashboard-surface {
+  background: #10291f;
+}
+
+html.dark .darasa-dashboard-muted,
+body.darasa-dark .darasa-dashboard-muted {
+  color: #a7b9b0;
+}
 
 /* ================================================================
    DARK MODE — SETTINGS PAGE
@@ -202,7 +285,6 @@ body.darasa-dark .student-settings-muted {
   color: #a7b9b0;
 }
 
-
 /* ================================================================
    COMPACT MODE
    ================================================================ */
@@ -212,10 +294,7 @@ body.darasa-compact {
   --darasa-density: 0.82;
 }
 
-
-/*
-  Reduce vertical spacing on common Tailwind containers.
-*/
+/* Reduce vertical spacing on common Tailwind containers */
 
 html.compact-mode .student-settings-page .space-y-6 > :not(
     [hidden]
@@ -226,24 +305,21 @@ html.compact-mode .student-settings-page .space-y-5 > :not(
   margin-top: 0.75rem !important;
 }
 
-
-/*
-  Smaller cards.
-*/
+/* Compact cards */
 
 html.compact-mode .student-settings-card {
   border-radius: 1.25rem;
 }
 
+html.compact-mode .darasa-dashboard-card {
+  border-radius: 16px;
+}
 
-/*
-  Compact buttons.
-*/
+/* Compact buttons */
 
 html.compact-mode .student-settings-page button {
   min-height: 0;
 }
-
 
 /* ================================================================
    REDUCED MOTION
@@ -257,13 +333,10 @@ body.darasa-reduce-motion *::before,
 body.darasa-reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-
   transition-duration: 0.01ms !important;
   transition-delay: 0ms !important;
-
   scroll-behavior: auto !important;
 }
-
 
 /* ================================================================
    NOTIFICATION VISIBILITY
@@ -276,36 +349,31 @@ html[data-notifications="hidden"]
   display: none !important;
 }
 
-
 /* ================================================================
    ACCESSIBILITY
    ================================================================ */
 
-@media (
-  prefers-reduced-motion: reduce
-) {
+@media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-
     transition-duration: 0.01ms !important;
-
     scroll-behavior: auto !important;
   }
 }
-
 
 /* ================================================================
    MOBILE
    ================================================================ */
 
 @media (max-width: 768px) {
-
-  html.compact-mode
-    .student-settings-page {
+  html.compact-mode .student-settings-page {
     --darasa-density: 0.9;
   }
 
+  .darasa-dashboard-card {
+    border-radius: 16px;
+  }
 }
