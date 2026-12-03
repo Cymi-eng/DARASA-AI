@@ -1568,53 +1568,228 @@ function StudentProgress({ competencies }) {
    ASSESSMENTS
 ======================================================= */
 
+
+/* =======================================================
+   ASSESSMENTS
+======================================================= */
+
 function StudentAssessments({ competencies }) {
   return (
     <div>
       <PageHeader
         title="My assessments"
-        description="Competency assessments recorded by your teachers."
+        description="Review your CBC assessment results, teacher feedback and areas to improve."
       />
 
       {!competencies.length ? (
         <EmptyState
           title="No assessments yet"
-          description="They'll appear here when your teacher records learning evidence."
+          description="Your assessments and teacher feedback will appear here when your teacher records your learning progress."
         />
       ) : (
-        <div className="sp-card overflow-x-auto">
-          <table className="min-w-[620px]">
-            <thead>
-              <tr>
-                <th>Learning area</th>
-                <th>Strand</th>
-                <th>Level</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {competencies.map((item) => (
-                <tr key={item.id}>
-                  <td className="font-semibold">
-                    <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: LEARNING_AREAS[item.learning_area]?.color || "#9aa0ae" }} />
-                    {LEARNING_AREAS[item.learning_area]?.label || item.learning_area}
-                  </td>
-                  <td className="sp-mute">{item.strand || "-"}</td>
-                  <td>
-                    <Chip tone={MASTERY[item.mastery_level]?.tone}>
-                      {item.mastery_level}
-                    </Chip>
-                  </td>
-                  <td className="sp-mute">{formatDate(item.assessed_on)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {competencies.map((item) => (
+            <section
+              key={item.id}
+              className="sp-card p-5 sm:p-6"
+            >
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{
+                        background:
+                          LEARNING_AREAS[item.learning_area]?.color ||
+                          "#9aa0ae",
+                      }}
+                    />
+
+                    <h3 className="font-bold">
+                      {LEARNING_AREAS[item.learning_area]?.label ||
+                        item.learning_area}
+                    </h3>
+                  </div>
+
+                  <p className="mt-2 font-semibold">
+                    {item.strand || "Competency assessment"}
+                  </p>
+
+                  {item.sub_strand && (
+                    <p className="sp-mute mt-1 text-sm">
+                      Sub-strand: {item.sub_strand}
+                    </p>
+                  )}
+
+                  <p className="sp-mute mt-2 text-xs">
+                    Assessed on {formatDate(item.assessed_on)}
+                  </p>
+                </div>
+
+                {item.mastery_level && (
+                  <Chip tone={MASTERY[item.mastery_level]?.tone}>
+                    {item.mastery_level}
+                  </Chip>
+                )}
+              </div>
+
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                <div
+                  className="rounded-xl p-4"
+                  style={{
+                    background:
+                      "var(--surface-muted, rgba(128,128,128,0.08))",
+                  }}
+                >
+                  <p className="mb-2 text-sm font-bold">
+                    Teacher feedback
+                  </p>
+
+                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
+                    {item.teacher_notes?.trim() ||
+                      "Your teacher has not added feedback yet."}
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-xl p-4"
+                  style={{
+                    background:
+                      "var(--surface-muted, rgba(128,128,128,0.08))",
+                  }}
+                >
+                  <p className="mb-2 text-sm font-bold">
+                    Areas to improve
+                  </p>
+
+                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
+                    {item.improvement_areas?.trim() ||
+                      "No improvement areas have been recorded yet."}
+                  </p>
+                </div>
+              </div>
+            </section>
+          ))}
         </div>
       )}
     </div>
   );
 }
+
+/* =======================================================
+   RECOMMENDATIONS
+======================================================= */
+
+/* =======================================================
+   ASSESSMENTS
+======================================================= */
+
+function StudentAssessments({ competencies }) {
+  return (
+    <div>
+      <PageHeader
+        title="My assessments"
+        description="Review your CBC assessment results, teacher feedback and areas to improve."
+      />
+
+      {!competencies.length ? (
+        <EmptyState
+          title="No assessments yet"
+          description="Your assessments and teacher feedback will appear here when your teacher records your learning progress."
+        />
+      ) : (
+        <div className="space-y-4">
+          {competencies.map((item) => (
+            <section
+              key={item.id}
+              className="sp-card p-5 sm:p-6"
+            >
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{
+                        background:
+                          LEARNING_AREAS[item.learning_area]?.color ||
+                          "#9aa0ae",
+                      }}
+                    />
+
+                    <h3 className="font-bold">
+                      {LEARNING_AREAS[item.learning_area]?.label ||
+                        item.learning_area}
+                    </h3>
+                  </div>
+
+                  <p className="mt-2 font-semibold">
+                    {item.strand || "Competency assessment"}
+                  </p>
+
+                  {item.sub_strand && (
+                    <p className="sp-mute mt-1 text-sm">
+                      Sub-strand: {item.sub_strand}
+                    </p>
+                  )}
+
+                  <p className="sp-mute mt-2 text-xs">
+                    Assessed on {formatDate(item.assessed_on)}
+                  </p>
+                </div>
+
+                {item.mastery_level && (
+                  <Chip tone={MASTERY[item.mastery_level]?.tone}>
+                    {item.mastery_level}
+                  </Chip>
+                )}
+              </div>
+
+              <div className="mt-5 grid gap-4 md:grid-cols-2">
+                <div
+                  className="rounded-xl p-4"
+                  style={{
+                    background:
+                      "var(--surface-muted, rgba(128,128,128,0.08))",
+                  }}
+                >
+                  <p className="mb-2 text-sm font-bold">
+                    Teacher feedback
+                  </p>
+
+                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
+                    {item.teacher_notes?.trim() ||
+                      "Your teacher has not added feedback yet."}
+                  </p>
+                </div>
+
+                <div
+                  className="rounded-xl p-4"
+                  style={{
+                    background:
+                      "var(--surface-muted, rgba(128,128,128,0.08))",
+                  }}
+                >
+                  <p className="mb-2 text-sm font-bold">
+                    Areas to improve
+                  </p>
+
+                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
+                    {item.improvement_areas?.trim() ||
+                      "No improvement areas have been recorded yet."}
+                  </p>
+                </div>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =======================================================
+   RECOMMENDATIONS
+======================================================= */
 
 /* =======================================================
    RECOMMENDATIONS
