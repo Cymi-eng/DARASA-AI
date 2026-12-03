@@ -1,6 +1,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -10,11 +11,10 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 
 import api from "../api";
-
 import {
   getAccessToken,
   login as authenticate,
-  logout as clearStoredAuthentication,
+  logout,
 } from "../auth";
 
 const AuthContext = createContext(null);
@@ -27,13 +27,15 @@ export function AuthProvider({ children }) {
   );
 
   const [user, setUser] = useState(null);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
 
-  // Clear all cached protected data.
-  const clearUserData = () => {
+  // Remove cached data whenever the authenticated account changes.
+  const clearCachedData = useCallback(() => {
+    queryClient.cancelQueries();
     queryClient.clear();
-  };
+  }, [queryClient]);
 
-  // Restore the authenticated user.
+  // Restore the logged-in user's session.
   useEffect(() => {
     let active = true;
 
@@ -44,6 +46,7 @@ export function AuthProvider({ children }) {
         if (active) {
           setIsAuthenticated(false);
           setUser(null);
+          setIsRestoringSession(false);
         }
         return;
       }
@@ -57,11 +60,14 @@ export function AuthProvider({ children }) {
         }
       } catch {
         if (active) {
-          clearStoredAuthentication();
-          clearUserData();
-
+          clearCachedData();
+          logout();
           setUser(null);
           setIsAuthenticated(false);
+        }
+      } finally {
+        if (active) {
+          setIsRestoringSession(false);
         }
       }
     };
@@ -71,101 +77,79 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [clearCachedData]);
 
-  // Synchronize logout between browser tabs.
-  useEffect(() => {
-    const handleStorageChange = (event) => {
+  // Support both login({ username, password }) and login(username, password).
+  const handleLogin = useCallback(
+    async (credentialsOrUsername, passwordArgument) => {
+      let username;
+      let password;
+
       if (
-        event.key === "darasa_access_token" &&
-        !event.newValue
+        credentialsOrUsername !== null &&
+        typeof credentialsOrUsername === "object" &&
+        !Array.isArray(credentialsOrUsername)
       ) {
-        clearUserData();
+        username = credentialsOrUsername.username;
+        password = credentialsOrUsername.password;
+      } else {
+        username = credentialsOrUsername;
+        password = passwordArgument;
+      }
+
+      if (typeof username !== "string" || !username.trim()) {
+        throw new Error("Please enter your username.");
+      }
+
+      if (typeof password !== "string" || !password) {
+        throw new Error("Please enter your password.");
+      }
+
+      await authenticate(username.trim(), password);
+
+      // Never reuse another account's cached portal data.
+      clearCachedData();
+
+      try {
+        const response = await api.get("/users/me/");
+
+        setUser(response.data);
+        setIsAuthenticated(true);
+
+        return response.data;
+      } catch (error) {
+        clearCachedData();
+        logout();
         setUser(null);
         setIsAuthenticated(false);
+        throw error;
       }
-    };
+    },
+    [clearCachedData]
+  );
 
-    window.addEventListener("storage", handleStorageChange);
-
-    return () => {
-      window.removeEventListener(
-        "storage",
-        handleStorageChange
-      );
-    };
-  }, []);
-
-  const handleLogin = async (
-    credentialsOrUsername,
-    passwordArgument
-  ) => {
-    let username;
-    let password;
-
-    if (
-      credentialsOrUsername !== null &&
-      typeof credentialsOrUsername === "object" &&
-      !Array.isArray(credentialsOrUsername)
-    ) {
-      username = credentialsOrUsername.username;
-      password = credentialsOrUsername.password;
-    } else {
-      username = credentialsOrUsername;
-      password = passwordArgument;
-    }
-
-    if (typeof username !== "string" || !username.trim()) {
-      throw new Error("Please enter your username.");
-    }
-
-    if (typeof password !== "string" || !password) {
-      throw new Error("Please enter your password.");
-    }
-
-    // Never carry another account's cached information
-    // into the new authenticated session.
-    clearUserData();
-
+  const handleLogout = useCallback(() => {
+    clearCachedData();
+    logout();
     setUser(null);
     setIsAuthenticated(false);
-
-    await authenticate(username.trim(), password);
-
-    try {
-      const response = await api.get("/users/me/");
-
-      setUser(response.data);
-      setIsAuthenticated(true);
-
-      return response.data;
-    } catch (error) {
-      clearStoredAuthentication();
-      clearUserData();
-
-      setUser(null);
-      setIsAuthenticated(false);
-
-      throw error;
-    }
-  };
-
-  const handleLogout = () => {
-    clearStoredAuthentication();
-    clearUserData();
-
-    setUser(null);
-    setIsAuthenticated(false);
-  };
+  }, [clearCachedData]);
 
   const value = useMemo(
     () => ({
       isAuthenticated,
       user,
+      isRestoringSession,
       login: handleLogin,
       logout: handleLogout,
     }),
-    [isAuthenticated, user]
+    [
+      isAuthenticated,
+      user,
+      isRestoringSession,
+      handleLogin,
+      handleLogout,
+    ]
   );
 
   return (
