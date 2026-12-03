@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Award,
   BarChart3,
@@ -15,80 +16,90 @@ import {
   Loader2,
   RefreshCw,
   Send,
-  Wallet,
-  Target,
   Sparkles,
+  Target,
+  Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { DATA_CHANGED_EVENT } from "../api";
 
 const SCHOOL_NAME = "ADELAIDE GROUP OF SCHOOLS";
+const SCHOOL_DISPLAY = "Adelaide Group of Schools";
 
-const MASTERY_LABELS = {
-  EE: "Exceeding Expectations",
-  ME: "Meeting Expectations",
-  AE: "Approaching Expectations",
-  BE: "Below Expectations",
+/* =======================================================
+   DESIGN TOKENS
+   Colours, fonts and light/dark mode come from ThemeContext
+   (CSS variables on :root). Nothing here is hard-coded, so
+   whatever option a person picks is applied automatically.
+   --p primary, --a accent, --r alert (used sparingly).
+======================================================= */
+
+const TONES = {
+  good: { bg: "var(--tone-good-bg)", fg: "var(--tone-good-fg)" },
+  info: { bg: "var(--p-soft)", fg: "var(--p-ink)" },
+  warn: { bg: "var(--tone-warn-bg)", fg: "var(--tone-warn-fg)" },
+  bad: { bg: "var(--tone-bad-bg)", fg: "var(--tone-bad-fg)" },
+  mute: { bg: "var(--track)", fg: "var(--mute)" },
 };
 
-const MASTERY_STYLES = {
-  EE: "bg-[#EAF3EE] text-[#0B5D43]",
-  ME: "bg-[#EEF5E8] text-[#668B2E]",
-  AE: "bg-[#FFF7E4] text-[#9A7600]",
-  BE: "bg-[#FFF0EE] text-[#B33A31]",
+const MASTERY = {
+  EE: { label: "Exceeding expectations", tone: TONES.info, bar: "var(--p)" },
+  ME: { label: "Meeting expectations", tone: TONES.good, bar: "#6E9B2F" },
+  AE: { label: "Approaching expectations", tone: TONES.warn, bar: "#e0a21f" },
+  BE: { label: "Below expectations", tone: TONES.bad, bar: "var(--r)" },
 };
 
 const LEARNING_AREAS = {
-  MATH: "Mathematics",
-  ENG: "English",
-  KIS: "Kiswahili",
-  SCI: "Science",
-  SST: "Social Studies",
-  CRE: "CRE",
-  CA: "Creative Arts",
-  AGR: "Agriculture",
+  MATH: { label: "Mathematics", color: "#3b6fe0" },
+  ENG: { label: "English", color: "#8a5cf6" },
+  KIS: { label: "Kiswahili", color: "#e0457b" },
+  SCI: { label: "Science", color: "#12a36b" },
+  SST: { label: "Social Studies", color: "#e09a1a" },
+  CRE: { label: "CRE", color: "#5560d6" },
+  CA: { label: "Creative Arts", color: "#d6409f" },
+  AGR: { label: "Agriculture", color: "#79a61f" },
 };
 
-const AREA_STYLES = {
-  MATH: "bg-blue-50 text-blue-700",
-  ENG: "bg-violet-50 text-violet-700",
-  KIS: "bg-rose-50 text-rose-700",
-  SCI: "bg-emerald-50 text-emerald-700",
-  SST: "bg-amber-50 text-amber-700",
-  CRE: "bg-indigo-50 text-indigo-700",
-  CA: "bg-pink-50 text-pink-700",
-  AGR: "bg-lime-50 text-lime-700",
-};
-
-const FONT_STYLE = {
-  fontFamily:
-    "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-};
-
-function useInterFont() {
-  useEffect(() => {
-    if (document.querySelector('link[data-darasa-font="inter"]')) return;
-
-    const preconnect1 = document.createElement("link");
-    preconnect1.rel = "preconnect";
-    preconnect1.href = "https://fonts.googleapis.com";
-
-    const preconnect2 = document.createElement("link");
-    preconnect2.rel = "preconnect";
-    preconnect2.href = "https://fonts.gstatic.com";
-    preconnect2.crossOrigin = "anonymous";
-
-    const fontLink = document.createElement("link");
-    fontLink.rel = "stylesheet";
-    fontLink.href =
-      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap";
-    fontLink.dataset.darasaFont = "inter";
-
-    document.head.appendChild(preconnect1);
-    document.head.appendChild(preconnect2);
-    document.head.appendChild(fontLink);
-  }, []);
+const CSS = `
+.sp{
+  font-family:var(--font-body);
+  color:var(--ink); line-height:1.55;
 }
+.sp h1,.sp h2,.sp h3,.sp .sp-display{
+  font-family:var(--font-display);
+  letter-spacing:-0.02em; color:var(--ink);
+}
+.sp-surface{background:var(--surface)}
+.sp *:focus-visible{outline:2px solid var(--a-ink);outline-offset:2px}
+.sp-card{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.sp-mute{color:var(--mute)}
+.sp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--p);color:#fff;
+  font-weight:700;font-size:14px;border-radius:12px;padding:10px 18px;transition:filter .15s}
+.sp-btn:hover{filter:brightness(.92)}
+.sp-btn:disabled{opacity:.5;cursor:not-allowed}
+.sp-btn-ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.sp-btn-ghost:hover{filter:none;border-color:var(--a);color:var(--a-ink)}
+.sp-btn-light{background:#fff;color:var(--p)}
+.sp-input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:14px;
+  background:var(--surface);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+.sp-input:focus{border-color:var(--a);box-shadow:0 0 0 3px var(--a-soft)}
+.sp-chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.sp-bar{height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+.sp-bar>i{display:block;height:100%;border-radius:inherit;transition:width .5s}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+.sp-row:first-child{border-top:0}
+.sp-tab{padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--mute);border:1px solid transparent}
+.sp-tab[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+.sp-tab:not([aria-pressed="true"]):hover{border-color:var(--line);color:var(--ink)}
+.sp table{border-collapse:collapse;width:100%}
+.sp th{font-size:12px;font-weight:600;color:var(--mute);text-align:left;padding:12px 16px;background:var(--bg)}
+.sp td{padding:14px 16px;border-top:1px solid var(--line);font-size:14px}
+@media (prefers-reduced-motion:reduce){.sp *{transition:none!important;animation-duration:.01ms!important}}
+`;
+
+/* =======================================================
+   HELPERS
+======================================================= */
 
 function getList(data) {
   if (Array.isArray(data)) return data;
@@ -98,7 +109,6 @@ function getList(data) {
 
 function getStudentName(student) {
   if (!student) return "Student";
-
   return (
     `${student.first_name || ""} ${student.last_name || ""}`.trim() ||
     student.username ||
@@ -115,10 +125,8 @@ function formatCurrency(value) {
 
 function formatDate(value) {
   if (!value) return "Not available";
-
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-
   return new Intl.DateTimeFormat("en-KE", {
     day: "numeric",
     month: "short",
@@ -128,10 +136,8 @@ function formatDate(value) {
 
 function formatDateTime(value) {
   if (!value) return "No deadline";
-
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-
   return new Intl.DateTimeFormat("en-KE", {
     day: "numeric",
     month: "short",
@@ -153,6 +159,16 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+function getAssignmentState(assignment) {
+  if (assignment.my_submission?.status === "GRADED") return "graded";
+  if (assignment.my_submission) return "submitted";
+  return "todo";
+}
+
+/* =======================================================
+   RECEIPT
+======================================================= */
 
 function printFeeReceipt(payment, student, account) {
   if (payment.status !== "CONFIRMED") {
@@ -180,56 +196,28 @@ function printFeeReceipt(payment, student, account) {
       <head>
         <meta charset="UTF-8" />
         <title>Fee Receipt - ${escapeHtml(receiptNumber)}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet" />
         <style>
-          body {
-            margin: 0;
-            padding: 35px;
-            font-family: Arial, sans-serif;
-            color: #243b31;
-            background: #f3f6f3;
-          }
-          .receipt {
-            max-width: 700px;
-            margin: auto;
-            padding: 35px;
-            background: white;
-            border: 1px solid #dfe7e0;
-          }
-          h1 { color: #0b5d43; font-size: 23px; }
-          .muted { color: #78877f; font-size: 13px; }
-          .amount {
-            margin: 25px 0;
-            padding: 22px;
-            background: #f2f8f4;
-            color: #0b5d43;
-            font-size: 30px;
-            font-weight: bold;
-          }
-          table { width: 100%; border-collapse: collapse; }
-          td { padding: 13px 0; border-bottom: 1px solid #edf0ed; }
-          td:first-child { color: #78877f; }
-          td:last-child { text-align: right; font-weight: bold; }
-          button {
-            margin: 25px 5px 0 0;
-            padding: 12px 20px;
-            border: 0;
-            background: #0b5d43;
-            color: white;
-            cursor: pointer;
-          }
-          @media print {
-            body { padding: 0; background: white; }
-            .receipt { border: 0; }
-            button { display: none; }
-          }
+          body { margin:0; padding:35px; font-family:'Figtree',Arial,sans-serif; color:#17382E; background:#F5F7F3; }
+          .receipt { max-width:700px; margin:auto; padding:35px; background:#fff; border:1px solid #E4E8E2; border-radius:16px; }
+          h1,h2 { font-family:'Bricolage Grotesque','Figtree',sans-serif; }
+          h1 { color:#0B5D43; font-size:24px; margin:0; }
+          .muted { color:#667A71; font-size:13px; }
+          .amount { margin:24px 0; padding:22px; background:#EAF3EE; color:#0B5D43; font-size:30px; font-weight:700; border-radius:12px; }
+          table { width:100%; border-collapse:collapse; }
+          td { padding:13px 0; border-bottom:1px solid #EEF1EC; }
+          td:first-child { color:#667A71; }
+          td:last-child { text-align:right; font-weight:700; }
+          button { margin:25px 8px 0 0; padding:12px 20px; border:0; border-radius:10px; background:#0B5D43; color:#fff; cursor:pointer; font-weight:700; }
+          @media print { body { padding:0; background:#fff; } .receipt { border:0; } button { display:none; } }
         </style>
       </head>
       <body>
         <main class="receipt">
           <h1>${escapeHtml(SCHOOL_NAME)}</h1>
-          <p class="muted">Powered by DARASA-AI · Official fee payment receipt</p>
+          <p class="muted">Powered by DARASA-AI. Official fee payment receipt.</p>
           <hr />
-          <h2>PAYMENT RECEIPT</h2>
+          <h2>Payment receipt</h2>
           <p class="muted">Receipt number: ${escapeHtml(receiptNumber)}</p>
           <div class="amount">${escapeHtml(formatCurrency(payment.amount))}</div>
           <h3>Student details</h3>
@@ -247,13 +235,13 @@ function printFeeReceipt(payment, student, account) {
             <tr><td>Total allocated</td><td>${escapeHtml(formatCurrency(account.total_allocated))}</td></tr>
             <tr><td>Total paid to date</td><td>${escapeHtml(formatCurrency(account.total_paid))}</td></tr>
             <tr><td>Remaining balance</td><td>${escapeHtml(formatCurrency(account.outstanding_balance))}</td></tr>
-            <tr><td>Status</td><td>CONFIRMED</td></tr>
+            <tr><td>Status</td><td>Confirmed</td></tr>
           </table>
           <p class="muted" style="margin-top:30px;text-align:center">
             Thank you. This receipt reflects a confirmed payment recorded in DARASA-AI.
           </p>
-          <button onclick="window.print()">Print / Save as PDF</button>
-          <button onclick="window.close()">Close</button>
+          <button onclick="window.print()">Print or save as PDF</button>
+          <button onclick="window.close()" style="background:#17382E">Close</button>
         </main>
       </body>
     </html>
@@ -264,63 +252,117 @@ function printFeeReceipt(payment, student, account) {
   printWindow.document.close();
 }
 
-function SectionHeader({ title, description }) {
+/* =======================================================
+   SHARED PIECES
+======================================================= */
+
+function Shell({ children, className = "" }) {
   return (
-    <div className="mb-6">
-      <h1 className="text-xl font-extrabold tracking-tight text-[#17382E] sm:text-2xl">
-        {title}
-      </h1>
-      <p className="mt-1 text-sm leading-6 text-[#7A8982]">
-        {description}
-      </p>
+    <div className={`sp ${className}`}>
+      <style>{CSS}</style>
+      {children}
     </div>
   );
 }
 
-function StatCard({ icon: Icon, label, value, description }) {
+function Chip({ tone = TONES.mute, children }) {
   return (
-    <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#8A9691]">
-            {label}
-          </p>
-          <p className="mt-3 break-words text-2xl font-extrabold tracking-tight text-[#17382E]">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-[#89958F]">{description}</p>
-        </div>
+    <span className="sp-chip" style={{ background: tone.bg, color: tone.fg }}>
+      {children}
+    </span>
+  );
+}
 
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
-          <Icon size={19} />
+function IconBadge({ icon: Icon, tone = "a", size = 40 }) {
+  const style =
+    tone === "r"
+      ? { background: "var(--r-soft)", color: "var(--r)" }
+      : tone === "p"
+        ? { background: "var(--p-soft)", color: "var(--p-ink)" }
+        : { background: "var(--a-soft)", color: "var(--a-ink)" };
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-xl"
+      style={{ ...style, width: size, height: size }}
+    >
+      <Icon size={size * 0.48} />
+    </span>
+  );
+}
+
+function PageHeader({ title, description, action }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
+        <p className="sp-mute mt-1 max-w-xl text-sm">{description}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function CardHeader({ title, description, icon: Icon, action }) {
+  return (
+    <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="flex items-center gap-3">
+        {Icon && <IconBadge icon={Icon} size={36} />}
+        <div>
+          <h2 className="text-base font-bold">{title}</h2>
+          {description && (
+            <p className="sp-mute text-xs">{description}</p>
+          )}
         </div>
       </div>
+      {action}
+    </div>
+  );
+}
+
+function ProgressBar({ value, color = "var(--a)" }) {
+  return (
+    <div className="sp-bar" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+      <i style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }} />
     </div>
   );
 }
 
 function EmptyState({ title, description }) {
   return (
-    <div className="rounded-2xl border border-[#E4E8E2] bg-white px-6 py-12 text-center">
-      <BookOpenCheck size={28} className="mx-auto text-[#A0AAA5]" />
-      <h3 className="mt-3 font-bold text-[#17382E]">{title}</h3>
-      <p className="mt-2 text-sm text-[#7A8982]">{description}</p>
+    <div className="sp-card px-6 py-12 text-center">
+      <BookOpenCheck size={28} className="mx-auto" style={{ color: "var(--a-ink)" }} />
+      <h3 className="mt-3 font-bold">{title}</h3>
+      <p className="sp-mute mt-1 text-sm">{description}</p>
+    </div>
+  );
+}
+
+function InlineEmpty({ children }) {
+  return (
+    <p className="sp-mute rounded-xl px-4 py-6 text-center text-sm" style={{ background: "var(--bg)" }}>
+      {children}
+    </p>
+  );
+}
+
+function Notice({ tone, children }) {
+  return (
+    <div
+      className="mt-4 rounded-xl px-4 py-3 text-sm font-medium"
+      style={{ background: tone.bg, color: tone.fg }}
+    >
+      {children}
     </div>
   );
 }
 
 function ErrorState({ message, onRetry }) {
   return (
-    <div className="rounded-2xl border border-[#F0D8D5] bg-[#FFF8F7] px-6 py-10 text-center">
-      <AlertCircle size={25} className="mx-auto text-[#B33A31]" />
-      <h3 className="mt-3 font-bold text-[#7D312C]">
-        Unable to load workspace
-      </h3>
-      <p className="mt-2 text-sm text-[#8D6B67]">{message}</p>
-      <button
-        onClick={onRetry}
-        className="mt-5 rounded-xl bg-[#0B5D43] px-4 py-2.5 text-sm font-bold text-white"
-      >
+    <div className="sp-card px-6 py-10 text-center">
+      <AlertCircle size={26} className="mx-auto" style={{ color: "var(--r)" }} />
+      <h3 className="mt-3 font-bold">We couldn't load your workspace</h3>
+      <p className="sp-mute mt-1 text-sm">{message}</p>
+      <button onClick={onRetry} className="sp-btn mt-5">
         Try again
       </button>
     </div>
@@ -330,46 +372,32 @@ function ErrorState({ message, onRetry }) {
 function ClassroomWaitingState({ student, onRefresh, refreshing }) {
   return (
     <div className="flex min-h-[65vh] items-center justify-center px-4">
-      <div className="w-full max-w-xl rounded-3xl border border-[#E4E8E2] bg-white p-8 text-center shadow-sm">
-        <GraduationCap size={34} className="mx-auto text-[#0B5D43]" />
-
-        <p className="mt-5 text-xs font-bold uppercase tracking-widest text-[#0B5D43]">
-          {SCHOOL_NAME}
-        </p>
-
-        <h1 className="mt-3 text-2xl font-extrabold text-[#17382E]">
-          Welcome, {student?.first_name || "Student"}!
+      <div className="sp-card w-full max-w-lg p-8 text-center">
+        <IconBadge icon={GraduationCap} tone="p" size={56} />
+        <p className="sp-mute mt-5 text-sm font-semibold">{SCHOOL_DISPLAY}</p>
+        <h1 className="mt-1 text-3xl font-bold">
+          Welcome, {student?.first_name || "Student"}
         </h1>
-
-        <h2 className="mt-4 font-bold text-[#294A3F]">
-          Awaiting classroom approval
-        </h2>
-
-        <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-[#7A8982]">
-          Your classroom request is awaiting approval from your teacher.
-          Your learning workspace will become available once your
-          classroom access is approved.
+        <h2 className="mt-5 text-lg font-semibold">Waiting for classroom approval</h2>
+        <p className="sp-mute mx-auto mt-2 max-w-md text-sm">
+          Your teacher needs to approve your classroom request. Your learning
+          workspace opens as soon as they do.
         </p>
 
-        <div className="mt-6 rounded-xl bg-[#F5F8F5] p-4 text-left text-sm text-[#52635B]">
-          <p>
-            <strong>Name:</strong> {getStudentName(student)}
-          </p>
-          <p className="mt-2">
-            <strong>Admission:</strong>{" "}
-            {student?.admission_number || "Not available"}
-          </p>
-          <p className="mt-2">
-            <strong>Grade:</strong> {student?.grade || "Not assigned"}
-          </p>
-        </div>
-
-        <button
-          onClick={onRefresh}
-          disabled={refreshing}
-          className="mt-6 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+        <dl
+          className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl p-4 text-left text-sm"
+          style={{ background: "var(--bg)" }}
         >
-          {refreshing ? "Checking..." : "Check classroom approval"}
+          <dt className="sp-mute">Name</dt>
+          <dd className="font-semibold">{getStudentName(student)}</dd>
+          <dt className="sp-mute">Admission</dt>
+          <dd className="font-semibold">{student?.admission_number || "Not available"}</dd>
+          <dt className="sp-mute">Grade</dt>
+          <dd className="font-semibold">{student?.grade || "Not assigned"}</dd>
+        </dl>
+
+        <button onClick={onRefresh} disabled={refreshing} className="sp-btn mt-6">
+          {refreshing ? "Checking..." : "Check approval status"}
         </button>
       </div>
     </div>
@@ -378,9 +406,6 @@ function ClassroomWaitingState({ student, onRefresh, refreshing }) {
 
 /* =======================================================
    LEARNING STREAK
-   Displayed at the top-right of the welcome section.
-   FIX: the card now has its own green background so the
-   white text is visible (it was white-on-white before).
 ======================================================= */
 
 function StudentLearningStreak({ streak }) {
@@ -390,7 +415,7 @@ function StudentLearningStreak({ streak }) {
 
   const level = Math.floor(currentStreak / 7) + 1;
   const progress = ((currentStreak % 7) / 7) * 100;
-  const circumference = 2 * Math.PI * 28;
+  const daysToNext = 7 - (currentStreak % 7);
 
   const activeDates = useMemo(
     () =>
@@ -406,13 +431,11 @@ function StudentLearningStreak({ streak }) {
     const today = new Date();
     const mondayOffset = (today.getDay() + 6) % 7;
     const monday = new Date(today);
-
     monday.setDate(today.getDate() - mondayOffset);
 
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(monday);
       date.setDate(monday.getDate() + index);
-
       const key = [
         date.getFullYear(),
         String(date.getMonth() + 1).padStart(2, "0"),
@@ -429,142 +452,52 @@ function StudentLearningStreak({ streak }) {
   }, [activeDates]);
 
   return (
-    <div className="relative h-full overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B5D43] to-[#084B36] p-5 text-white shadow-sm sm:p-6">
-      <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full border-[24px] border-white/5" />
-
-      <div className="relative z-10">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FCE8C8] text-[#C77916]">
-              <Flame size={20} />
-            </span>
-
-            <div>
-              <p className="text-sm font-bold">Learning streak</p>
-              <p className="text-[10px] text-white/65">
-                Keep your momentum going
-              </p>
-            </div>
-          </div>
-
-          <div className="text-right">
-            <p className="text-2xl font-extrabold leading-none">
-              {currentStreak}
-            </p>
-            <p className="mt-1 text-[10px] text-white/65">
-              {currentStreak === 1 ? "day" : "days"}
+    <div className="sp-card flex h-full flex-col p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <IconBadge icon={Flame} tone="r" size={40} />
+          <div>
+            <h2 className="text-base font-bold">Learning streak</h2>
+            <p className="sp-mute text-xs">
+              {todayActive ? "You've learned today" : "Learn today to keep it going"}
             </p>
           </div>
         </div>
-
-        <div className="mt-5 flex items-center gap-4">
-          <div className="relative flex h-[68px] w-[68px] shrink-0 items-center justify-center">
-            <svg
-              viewBox="0 0 68 68"
-              className="-rotate-90"
-              aria-label={`Level ${level}, ${Math.round(progress)} percent progress`}
-            >
-              <circle
-                cx="34"
-                cy="34"
-                r="28"
-                fill="none"
-                stroke="rgba(255,255,255,0.15)"
-                strokeWidth="5"
-              />
-
-              <circle
-                cx="34"
-                cy="34"
-                r="28"
-                fill="none"
-                stroke="#D7E9D9"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={
-                  circumference - (progress / 100) * circumference
-                }
-                className="transition-all duration-500"
-              />
-            </svg>
-
-            <div className="absolute text-center">
-              <p className="text-xl font-extrabold">{level}</p>
-              <p className="text-[9px] font-semibold uppercase text-white/65">
-                Level
-              </p>
-            </div>
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-white/80">
-                Progress to next level
-              </span>
-              <span className="text-xs font-extrabold">
-                {Math.round(progress)}%
-              </span>
-            </div>
-
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
-              <div
-                className="h-full rounded-full bg-[#D7E9D9] transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-
-            <p className="mt-2 text-[10px] text-white/60">
-              Longest streak: {longestStreak} days
-            </p>
-          </div>
+        <div className="text-right">
+          <p className="sp-display text-4xl font-extrabold leading-none" style={{ color: "var(--r)" }}>
+            {currentStreak}
+          </p>
+          <p className="sp-mute mt-1 text-xs">{currentStreak === 1 ? "day" : "days"}</p>
         </div>
+      </div>
 
-        <div className="mt-5 border-t border-white/15 pt-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold">Weekly activity</p>
-
+      <div className="mt-5 grid grid-cols-7 gap-1.5">
+        {weekDays.map((day, index) => (
+          <div key={`${day.key}-${index}`} className="flex flex-col items-center gap-1.5" title={day.key}>
+            <span className="sp-mute text-xs font-semibold">{day.label}</span>
             <span
-              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                todayActive
-                  ? "bg-white/15 text-white"
-                  : "bg-white/10 text-white/65"
-              }`}
+              className="flex h-8 w-8 items-center justify-center rounded-full"
+              style={{
+                background: day.active ? "var(--p)" : "var(--bg)",
+                color: "#fff",
+                border: day.isToday && !day.active ? "2px solid var(--r)" : "2px solid transparent",
+              }}
             >
-              {todayActive ? "Active today" : "Keep learning"}
+              {day.active && <CheckCircle2 size={16} />}
             </span>
           </div>
+        ))}
+      </div>
 
-          <div className="mt-3 grid grid-cols-7 gap-2">
-            {weekDays.map((day, index) => (
-              <div
-                key={`${day.key}-${index}`}
-                className="flex flex-col items-center gap-2"
-                title={day.key}
-              >
-                <span className="text-[10px] font-semibold text-white/60">
-                  {day.label}
-                </span>
-
-                <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                    day.active
-                      ? "bg-[#D7E9D9] text-[#0B5D43]"
-                      : day.isToday
-                        ? "border border-white/70 bg-white/10"
-                        : "bg-white/10"
-                  }`}
-                >
-                  {day.active ? (
-                    <CheckCircle2 size={14} />
-                  ) : (
-                    <span className="h-1.5 w-1.5 rounded-full bg-white/35" />
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
+      <div className="mt-auto pt-5">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <span className="font-semibold">Level {level}</span>
+          <span className="sp-mute">
+            {daysToNext} {daysToNext === 1 ? "day" : "days"} to level {level + 1}
+          </span>
         </div>
+        <ProgressBar value={progress} color="var(--p)" />
+        <p className="sp-mute mt-2 text-xs">Longest streak: {longestStreak} days</p>
       </div>
     </div>
   );
@@ -582,7 +515,6 @@ function StudentAIAssistant({ competencies, recommendations }) {
 
   async function handleAsk(event) {
     event.preventDefault();
-
     if (!message.trim() || loading) return;
 
     setLoading(true);
@@ -592,7 +524,6 @@ function StudentAIAssistant({ competencies, recommendations }) {
       const result = await api.post("/ai/role-assistant/", {
         message: message.trim(),
       });
-
       setResponse(result.data);
       setMessage("");
     } catch (err) {
@@ -606,95 +537,65 @@ function StudentAIAssistant({ competencies, recommendations }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#E4E8E2] bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EEF0EC] p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B5D43] text-white">
-            <Bot size={22} />
-          </div>
+    <section className="sp-card p-5 sm:p-6">
+      <CardHeader
+        icon={Bot}
+        title="Ask DARASA-AI"
+        description="Your study helper. Ask about any topic or what to practise next."
+        action={
+          <Chip tone={TONES.info}>
+            <Sparkles size={12} /> AI support
+          </Chip>
+        }
+      />
 
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#0B5D43]">
-              DARASA-AI
-            </p>
-            <h2 className="font-extrabold text-[#17382E]">
-              Learning assistant
-            </h2>
-            <p className="mt-1 text-xs text-[#89958F]">
-              Your personal learning companion
-            </p>
-          </div>
-        </div>
-
-        <span className="flex items-center gap-1.5 rounded-full bg-[#EAF3EE] px-3 py-1.5 text-xs font-bold text-[#0B5D43]">
-          <Sparkles size={13} />
-          AI support
-        </span>
-      </div>
-
-      <div className="p-5">
-        <div className="flex flex-wrap gap-2">
-          {[
-            "What should I study today?",
-            "How can I improve?",
-            "Explain a difficult topic.",
-          ].map((question) => (
+      <div className="flex flex-wrap gap-2">
+        {["What should I study today?", "How can I improve?", "Explain a difficult topic."].map(
+          (question) => (
             <button
               key={question}
+              type="button"
               onClick={() => setMessage(question)}
-              className="rounded-full border border-[#DCE5DE] bg-[#F8FAF8] px-3 py-2 text-xs font-semibold text-[#52635B] transition hover:border-[#0B5D43] hover:text-[#0B5D43]"
+              className="sp-btn sp-btn-ghost"
+              style={{ padding: "7px 14px", fontSize: 13, fontWeight: 600 }}
             >
               {question}
             </button>
-          ))}
-        </div>
-
-        {error && (
-          <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
-            {error}
-          </p>
+          )
         )}
-
-        {response && (
-          <div className="mt-4 rounded-xl bg-[#F2F8F4] p-4">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B5D43]">
-              DARASA-AI response
-            </p>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#52635B]">
-              {response.response ||
-                response.message ||
-                "Your response is ready."}
-            </p>
-          </div>
-        )}
-
-        <form onSubmit={handleAsk} className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            placeholder="Ask a question about your learning..."
-            className="min-w-0 flex-1 rounded-xl border border-[#DCE2DD] px-4 py-3 text-sm outline-none transition focus:border-[#0B5D43]"
-          />
-
-          <button
-            disabled={loading || !message.trim()}
-            className="flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084B36] disabled:opacity-50"
-          >
-            {loading ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <Send size={16} />
-            )}
-            Ask DARASA
-          </button>
-        </form>
-
-        <p className="mt-3 text-xs text-[#9AA49F]">
-          {competencies.length} competency records ·{" "}
-          {recommendations.length} recommendations available
-        </p>
       </div>
-    </div>
+
+      {error && <Notice tone={TONES.bad}>{error}</Notice>}
+
+      {response && (
+        <div className="mt-4 rounded-xl p-4" style={{ background: "var(--a-soft)" }}>
+          <p className="text-sm font-bold" style={{ color: "var(--a-ink)" }}>
+            DARASA-AI says
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-7">
+            {response.response || response.message || "Your response is ready."}
+          </p>
+        </div>
+      )}
+
+      <form onSubmit={handleAsk} className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <input
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="Type your question..."
+          aria-label="Ask a question about your learning"
+          className="sp-input min-w-0 flex-1"
+        />
+        <button disabled={loading || !message.trim()} className="sp-btn">
+          {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          Ask
+        </button>
+      </form>
+
+      <p className="sp-mute mt-3 text-xs">
+        Using {competencies.length} assessment records and {recommendations.length} recommendations
+      </p>
+    </section>
   );
 }
 
@@ -702,12 +603,19 @@ function StudentAIAssistant({ competencies, recommendations }) {
    ASSIGNMENTS
 ======================================================= */
 
+const STATE_CHIP = {
+  todo: { tone: TONES.warn, label: "To do" },
+  submitted: { tone: TONES.good, label: "Submitted" },
+  graded: { tone: TONES.info, label: "Graded" },
+};
+
 function StudentAssignments({ assignments, onRefresh }) {
   const [selectedAssignment, setSelectedAssignment] = useState(null);
   const [answers, setAnswers] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [filter, setFilter] = useState("all");
 
   const openAssignment = (assignment) => {
     setSelectedAssignment(assignment);
@@ -725,7 +633,6 @@ function StudentAssignments({ assignments, onRefresh }) {
 
   async function submitAssignment(event) {
     event.preventDefault();
-
     if (!selectedAssignment || submitting) return;
 
     const questions = Array.isArray(selectedAssignment.questions)
@@ -753,19 +660,13 @@ function StudentAssignments({ assignments, onRefresh }) {
     setError("");
 
     try {
-      await api.post(
-        `/assignments/${selectedAssignment.id}/submit/`,
-        { answers }
-      );
-
+      await api.post(`/assignments/${selectedAssignment.id}/submit/`, { answers });
       setSuccess("Your assignment has been submitted successfully.");
       await onRefresh();
-
       setSelectedAssignment(null);
       setAnswers({});
     } catch (err) {
       const data = err.response?.data;
-
       setError(
         data?.detail ||
           data?.answers ||
@@ -776,365 +677,248 @@ function StudentAssignments({ assignments, onRefresh }) {
     }
   }
 
+  /* ---------- DETAIL VIEW ---------- */
   if (selectedAssignment) {
     const assignment = selectedAssignment;
     const submission = assignment.my_submission;
-    const questions = Array.isArray(assignment.questions)
-      ? assignment.questions
-      : [];
+    const state = getAssignmentState(assignment);
+    const questions = Array.isArray(assignment.questions) ? assignment.questions : [];
 
     return (
       <div>
-        <button
-          onClick={closeAssignment}
-          className="mb-5 flex items-center gap-2 text-sm font-semibold text-[#0B5D43]"
-        >
-          <ArrowRight className="rotate-180" size={16} />
-          Back to assignments
+        <button onClick={closeAssignment} className="sp-btn sp-btn-ghost mb-5">
+          <ArrowLeft size={16} /> All assignments
         </button>
 
-        <div className="rounded-3xl border border-[#E4E8E2] bg-white p-5 shadow-sm sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-[#0B5D43]">
-                {assignment.classroom_name || "Your classroom"}
-              </p>
-              <h1 className="mt-2 text-2xl font-extrabold text-[#17382E]">
-                {assignment.title}
-              </h1>
-              <p className="mt-2 text-sm text-[#7A8982]">
-                Teacher: {assignment.teacher_name || "Your teacher"}
-              </p>
-            </div>
-
-            <span
-              className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                submission
-                  ? "bg-[#EAF3EE] text-[#0B5D43]"
-                  : "bg-[#FFF7E4] text-[#9A7600]"
-              }`}
-            >
-              {submission ? "SUBMITTED" : "NOT SUBMITTED"}
-            </span>
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-[#F5F8F5] p-4">
-              <p className="text-xs text-[#87938D]">Total marks</p>
-              <p className="mt-1 font-extrabold text-[#17382E]">
-                {assignment.total_marks}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-[#F5F8F5] p-4">
-              <p className="text-xs text-[#87938D]">Due date</p>
-              <p className="mt-1 text-sm font-bold text-[#17382E]">
-                {formatDateTime(assignment.due_date)}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-[#F5F8F5] p-4">
-              <p className="text-xs text-[#87938D]">Questions</p>
-              <p className="mt-1 font-extrabold text-[#17382E]">
-                {questions.length}
-              </p>
-            </div>
-          </div>
-
-          {assignment.instructions && (
-            <div className="mt-5 rounded-xl border border-[#E4E8E2] p-4">
-              <h3 className="font-bold text-[#294A3F]">Instructions</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#68766F]">
-                {assignment.instructions}
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-              {success}
-            </div>
-          )}
-
-          {submission ? (
-            <div className="mt-6 space-y-5">
-              <div className="rounded-2xl bg-[#F2F8F4] p-5">
-                <div className="flex items-center gap-2 text-[#0B5D43]">
-                  <CheckCircle2 size={20} />
-                  <h3 className="font-extrabold">
-                    Your work has been submitted
-                  </h3>
-                </div>
-
-                <p className="mt-2 text-sm text-[#61756B]">
-                  Submitted on {formatDateTime(submission.submitted_at)}.
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="sp-card min-w-0 p-5 sm:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold" style={{ color: "var(--a-ink)" }}>
+                  {assignment.classroom_name || "Your classroom"}
                 </p>
-
-                {submission.status === "GRADED" ? (
-                  <div className="mt-4 rounded-xl bg-white p-4">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#87938D]">
-                      Your result
-                    </p>
-                    <p className="mt-1 text-3xl font-extrabold text-[#0B5D43]">
-                      {submission.marks_awarded} / {assignment.total_marks}
-                    </p>
-                    <p className="mt-2 text-sm font-semibold text-[#294A3F]">
-                      Teacher feedback
-                    </p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#68766F]">
-                      {submission.feedback ||
-                        "Your teacher has not added feedback."}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="mt-3 text-sm font-semibold text-[#9A7600]">
-                    Your teacher has not graded this assignment yet.
-                  </p>
-                )}
+                <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{assignment.title}</h1>
+                <p className="sp-mute mt-1 text-sm">
+                  Set by {assignment.teacher_name || "your teacher"}
+                </p>
               </div>
-
-              <h3 className="font-bold text-[#17382E]">
-                Your submitted answers
-              </h3>
-
-              {questions.map((question, index) => {
-                const key = String(question.id ?? index);
-
-                return (
-                  <div
-                    key={key}
-                    className="rounded-xl border border-[#E4E8E2] p-4"
-                  >
-                    <p className="font-bold text-[#294A3F]">
-                      {index + 1}. {question.question}
-                    </p>
-                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#68766F]">
-                      {submission.answers?.[key] || "No answer recorded."}
-                    </p>
-                  </div>
-                );
-              })}
+              <Chip tone={STATE_CHIP[state].tone}>{STATE_CHIP[state].label}</Chip>
             </div>
-          ) : (
-            <form onSubmit={submitAssignment} className="mt-6">
-              <div className="mb-5 flex items-center justify-between gap-3">
-                <h3 className="font-extrabold text-[#17382E]">
-                  Answer the questions
-                </h3>
-                <span className="text-xs font-semibold text-[#87938D]">
-                  {questions.length} question(s)
-                </span>
+
+            {assignment.instructions && (
+              <div className="mt-5 rounded-xl p-4" style={{ background: "var(--bg)" }}>
+                <h3 className="text-sm font-bold">Instructions</h3>
+                <p className="sp-mute mt-1 whitespace-pre-wrap text-sm leading-7">
+                  {assignment.instructions}
+                </p>
               </div>
+            )}
 
-              {!questions.length ? (
-                <EmptyState
-                  title="No questions available"
-                  description="Your teacher has not added questions to this assignment yet."
-                />
-              ) : (
-                <div className="space-y-5">
-                  {questions.map((question, index) => {
-                    const key = String(question.id ?? index);
+            {error && <Notice tone={TONES.bad}>{String(error)}</Notice>}
+            {success && <Notice tone={TONES.good}>{success}</Notice>}
 
-                    return (
-                      <div
-                        key={key}
-                        className="rounded-2xl border border-[#E4E8E2] p-4 sm:p-5"
-                      >
-                        <div className="flex flex-wrap justify-between gap-2">
-                          <p className="font-bold leading-6 text-[#294A3F]">
-                            {index + 1}. {question.question}
-                          </p>
-                          <span className="h-fit rounded-full bg-[#F2F8F4] px-3 py-1 text-xs font-bold text-[#0B5D43]">
-                            {question.marks || 0} marks
-                          </span>
-                        </div>
-
-                        <textarea
-                          rows={4}
-                          value={answers[key] || ""}
-                          onChange={(event) =>
-                            setAnswers((current) => ({
-                              ...current,
-                              [key]: event.target.value,
-                            }))
-                          }
-                          placeholder="Write your answer here..."
-                          className="mt-4 w-full rounded-xl border border-[#DCE2DD] px-4 py-3 text-sm leading-6 outline-none focus:border-[#0B5D43]"
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {questions.length > 0 && (
-                <div className="mt-6 flex flex-col justify-between gap-4 border-t border-[#EEF0EC] pt-5 sm:flex-row sm:items-center">
-                  <p className="text-xs leading-5 text-[#87938D]">
-                    Review your answers before submitting.
+            {submission ? (
+              <div className="mt-6 space-y-5">
+                <div className="rounded-2xl p-5" style={{ background: "var(--a-soft)" }}>
+                  <div className="flex items-center gap-2" style={{ color: "var(--a-ink)" }}>
+                    <CheckCircle2 size={20} />
+                    <h3 className="font-bold">Your work is in</h3>
+                  </div>
+                  <p className="sp-mute mt-1 text-sm">
+                    Submitted on {formatDateTime(submission.submitted_at)}.
                   </p>
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-6 py-3 text-sm font-bold text-white disabled:opacity-50"
-                  >
-                    {submitting ? (
-                      <Loader2 size={17} className="animate-spin" />
-                    ) : (
-                      <Send size={17} />
-                    )}
-                    {submitting ? "Submitting..." : "Submit assignment"}
-                  </button>
+                  {submission.status === "GRADED" ? (
+                    <div className="mt-4 rounded-xl sp-surface p-4">
+                      <p className="sp-mute text-xs font-semibold">Your result</p>
+                      <p className="sp-display mt-1 text-4xl font-extrabold" style={{ color: "var(--p-ink)" }}>
+                        {submission.marks_awarded}
+                        <span className="sp-mute text-xl font-semibold"> / {assignment.total_marks}</span>
+                      </p>
+                      <p className="mt-3 text-sm font-semibold">Teacher feedback</p>
+                      <p className="sp-mute mt-1 whitespace-pre-wrap text-sm leading-6">
+                        {submission.feedback || "Your teacher has not added feedback."}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-sm font-semibold" style={{ color: TONES.warn.fg }}>
+                      Your teacher hasn't graded this yet.
+                    </p>
+                  )}
                 </div>
-              )}
-            </form>
-          )}
+
+                <h3 className="text-lg font-bold">Your answers</h3>
+                {questions.map((question, index) => {
+                  const key = String(question.id ?? index);
+                  return (
+                    <div key={key} className="rounded-xl border p-4" style={{ borderColor: "var(--line)" }}>
+                      <p className="font-semibold">
+                        {index + 1}. {question.question}
+                      </p>
+                      <p className="sp-mute mt-2 whitespace-pre-wrap text-sm leading-6">
+                        {submission.answers?.[key] || "No answer recorded."}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <form onSubmit={submitAssignment} className="mt-6">
+                {!questions.length ? (
+                  <EmptyState
+                    title="No questions yet"
+                    description="Your teacher hasn't added questions to this assignment."
+                  />
+                ) : (
+                  <div className="space-y-5">
+                    {questions.map((question, index) => {
+                      const key = String(question.id ?? index);
+                      return (
+                        <div key={key} className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: "var(--line)" }}>
+                          <div className="flex flex-wrap justify-between gap-2">
+                            <p className="font-semibold leading-6">
+                              {index + 1}. {question.question}
+                            </p>
+                            <Chip tone={TONES.mute}>{question.marks || 0} marks</Chip>
+                          </div>
+                          <textarea
+                            rows={4}
+                            value={answers[key] || ""}
+                            onChange={(event) =>
+                              setAnswers((current) => ({ ...current, [key]: event.target.value }))
+                            }
+                            placeholder="Write your answer here..."
+                            aria-label={`Answer to question ${index + 1}`}
+                            className="sp-input mt-4 leading-6"
+                          />
+                        </div>
+                      );
+                    })}
+
+                    <div className="flex flex-col justify-between gap-3 border-t pt-5 sm:flex-row sm:items-center" style={{ borderColor: "var(--line)" }}>
+                      <p className="sp-mute text-sm">Check your answers before you submit.</p>
+                      <button type="submit" disabled={submitting} className="sp-btn">
+                        {submitting ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
+                        {submitting ? "Submitting..." : "Submit assignment"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </form>
+            )}
+          </div>
+
+          <aside className="sp-card h-fit p-5">
+            <h2 className="text-base font-bold">Details</h2>
+            <dl className="mt-4 space-y-4 text-sm">
+              <div>
+                <dt className="sp-mute">Total marks</dt>
+                <dd className="sp-display text-2xl font-bold">{assignment.total_marks}</dd>
+              </div>
+              <div>
+                <dt className="sp-mute">Due</dt>
+                <dd className="font-semibold">{formatDateTime(assignment.due_date)}</dd>
+              </div>
+              <div>
+                <dt className="sp-mute">Questions</dt>
+                <dd className="font-semibold">{questions.length}</dd>
+              </div>
+            </dl>
+          </aside>
         </div>
       </div>
     );
   }
 
-  const submittedCount = assignments.filter(
-    (item) => item.my_submission
-  ).length;
+  /* ---------- LIST VIEW ---------- */
+  const counts = {
+    all: assignments.length,
+    todo: assignments.filter((a) => getAssignmentState(a) === "todo").length,
+    submitted: assignments.filter((a) => getAssignmentState(a) === "submitted").length,
+    graded: assignments.filter((a) => getAssignmentState(a) === "graded").length,
+  };
 
-  const gradedCount = assignments.filter(
-    (item) => item.my_submission?.status === "GRADED"
-  ).length;
-
-  const pendingCount = assignments.length - submittedCount;
+  const visible =
+    filter === "all"
+      ? assignments
+      : assignments.filter((a) => getAssignmentState(a) === filter);
 
   return (
     <div>
-      <SectionHeader
-        title="My Assignments"
-        description="View your teacher's coursework, answer questions and check your marks and feedback."
+      <PageHeader
+        title="Assignments"
+        description="Answer your teacher's questions, then come back for your marks and feedback."
+        action={
+          <button onClick={onRefresh} className="sp-btn sp-btn-ghost">
+            <RefreshCw size={15} /> Refresh
+          </button>
+        }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard
-          icon={ClipboardList}
-          label="Total assignments"
-          value={assignments.length}
-          description="Published to your classroom"
-        />
-        <StatCard
-          icon={Clock3}
-          label="Not submitted"
-          value={pendingCount}
-          description="Assignments awaiting your work"
-        />
-        <StatCard
-          icon={Award}
-          label="Graded"
-          value={gradedCount}
-          description="Assignments marked by your teacher"
-        />
+      <div className="mb-5 flex flex-wrap gap-2">
+        {[
+          ["all", "All"],
+          ["todo", "To do"],
+          ["submitted", "Submitted"],
+          ["graded", "Graded"],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            className="sp-tab"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+          >
+            {label} ({counts[key]})
+          </button>
+        ))}
       </div>
 
-      <div className="mb-5 flex justify-end">
-        <button
-          onClick={onRefresh}
-          className="flex items-center gap-2 rounded-xl border border-[#E1E6E1] bg-white px-4 py-2.5 text-xs font-semibold text-[#52635B]"
-        >
-          <RefreshCw size={14} />
-          Refresh assignments
-        </button>
-      </div>
-
-      {!assignments.length ? (
+      {!visible.length ? (
         <EmptyState
-          title="No assignments yet"
-          description="Your teacher has not published any assignments for your classroom."
+          title={assignments.length ? "Nothing in this view" : "No assignments yet"}
+          description={
+            assignments.length
+              ? "Try another tab to see the rest of your work."
+              : "Your teacher hasn't published any assignments for your classroom."
+          }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {assignments.map((assignment) => {
+        <div className="sp-card px-5">
+          {visible.map((assignment) => {
+            const state = getAssignmentState(assignment);
             const submission = assignment.my_submission;
-            const graded = submission?.status === "GRADED";
 
             return (
-              <div
+              <button
                 key={assignment.id}
-                className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm"
+                onClick={() => openAssignment(assignment)}
+                className="sp-row w-full text-left"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
-                    <FileText size={21} />
+                <div className="flex min-w-0 items-center gap-4">
+                  <IconBadge icon={FileText} tone={state === "todo" ? "r" : "a"} />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{assignment.title}</p>
+                    <p className="sp-mute truncate text-xs">
+                      {assignment.classroom_name || "Your classroom"} with{" "}
+                      {assignment.teacher_name || "your teacher"}
+                    </p>
+                    <p className="sp-mute mt-0.5 text-xs">
+                      {assignment.questions?.length || 0} questions, {assignment.total_marks} marks, due{" "}
+                      {formatDateTime(assignment.due_date)}
+                    </p>
                   </div>
-
-                  <span
-                    className={`rounded-full px-3 py-1.5 text-[10px] font-bold ${
-                      graded
-                        ? "bg-[#EAF3EE] text-[#0B5D43]"
-                        : submission
-                          ? "bg-[#EEF5E8] text-[#668B2E]"
-                          : "bg-[#FFF7E4] text-[#9A7600]"
-                    }`}
-                  >
-                    {graded
-                      ? "GRADED"
-                      : submission
-                        ? "SUBMITTED"
-                        : "NOT SUBMITTED"}
-                  </span>
                 </div>
 
-                <h3 className="mt-4 text-lg font-extrabold text-[#17382E]">
-                  {assignment.title}
-                </h3>
-
-                <p className="mt-1 text-xs text-[#87938D]">
-                  {assignment.classroom_name || "Your classroom"} ·{" "}
-                  {assignment.teacher_name || "Teacher"}
-                </p>
-
-                <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-[#718078]">
-                  {assignment.instructions ||
-                    "Complete the questions in this assignment."}
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-3 text-xs text-[#68766F]">
-                  <span>{assignment.questions?.length || 0} questions</span>
-                  <span>{assignment.total_marks} marks</span>
-                  <span>Due: {formatDateTime(assignment.due_date)}</span>
+                <div className="flex shrink-0 items-center gap-4">
+                  {state === "graded" && (
+                    <span className="sp-display hidden text-lg font-bold sm:block" style={{ color: "var(--p-ink)" }}>
+                      {submission.marks_awarded}/{assignment.total_marks}
+                    </span>
+                  )}
+                  <Chip tone={STATE_CHIP[state].tone}>{STATE_CHIP[state].label}</Chip>
+                  <ArrowRight size={16} className="sp-mute" />
                 </div>
-
-                {graded && (
-                  <div className="mt-4 rounded-xl bg-[#F2F8F4] p-3">
-                    <p className="text-xs font-semibold text-[#61756B]">
-                      Your result
-                    </p>
-                    <p className="mt-1 text-xl font-extrabold text-[#0B5D43]">
-                      {submission.marks_awarded} / {assignment.total_marks}
-                    </p>
-                    {submission.feedback && (
-                      <p className="mt-1 line-clamp-2 text-xs text-[#68766F]">
-                        {submission.feedback}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  onClick={() => openAssignment(assignment)}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#084B36]"
-                >
-                  {graded
-                    ? "View marks and feedback"
-                    : submission
-                      ? "View submitted work"
-                      : "Open assignment"}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -1157,9 +941,8 @@ function StudentFees({ ledger, payments, student, onRefresh }) {
   const account = getAccount(ledger);
   const totalAllocated = Number(account.total_allocated || 0);
   const totalPaid = Number(account.total_paid || 0);
-  const outstanding = Number(
-    account.outstanding_balance ?? account.balance ?? 0
-  );
+  const outstanding = Number(account.outstanding_balance ?? account.balance ?? 0);
+  const paidPercent = totalAllocated ? (totalPaid / totalAllocated) * 100 : 0;
 
   async function initiatePayment(event) {
     event.preventDefault();
@@ -1172,12 +955,10 @@ function StudentFees({ ledger, payments, student, onRefresh }) {
       setError("Enter the M-Pesa phone number.");
       return;
     }
-
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError("Enter a valid payment amount.");
       return;
     }
-
     if (numericAmount > outstanding) {
       setError("The payment amount cannot exceed your outstanding balance.");
       return;
@@ -1193,21 +974,19 @@ function StudentFees({ ledger, payments, student, onRefresh }) {
       });
 
       setSuccess(
-        "Your M-Pesa payment request has been sent. Check your phone and enter your M-Pesa PIN."
+        "Payment request sent. Check your phone and enter your M-Pesa PIN."
       );
-
       setAmount("");
       await onRefresh();
     } catch (err) {
       const data = err.response?.data;
-
       setError(
         data?.detail ||
           data?.mpesa?.[0] ||
           data?.payment_error?.[0] ||
           data?.student?.[0] ||
           data?.amount?.[0] ||
-          "Unable to initiate payment. Please try again."
+          "Unable to start the payment. Please try again."
       );
     } finally {
       setSubmitting(false);
@@ -1216,174 +995,218 @@ function StudentFees({ ledger, payments, student, onRefresh }) {
 
   return (
     <div>
-      <SectionHeader
-        title="School Fees"
-        description="View your allocated fees, confirmed payments and outstanding balance."
+      <PageHeader
+        title="School fees"
+        description="See what has been charged, what you've paid and what is left."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard
-          icon={Wallet}
-          label="Total allocated"
-          value={formatCurrency(totalAllocated)}
-          description="Fees assigned to your account"
-        />
-        <StatCard
-          icon={CheckCircle2}
-          label="Total paid"
-          value={formatCurrency(totalPaid)}
-          description="Confirmed payments only"
-        />
-        <StatCard
-          icon={Clock3}
-          label="Outstanding balance"
-          value={formatCurrency(outstanding)}
-          description="Remaining amount due"
-        />
-      </div>
-
-      <div className="mt-6 rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm">
-        <h2 className="font-bold text-[#17382E]">
-          Make an M-Pesa payment
-        </h2>
-        <p className="mt-1 text-sm text-[#7A8982]">
-          Enter the phone number that should receive the M-Pesa payment prompt.
-        </p>
-
-        {error && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {error}
+      <section className="sp-card p-5 sm:p-6">
+        <div className="grid gap-5 sm:grid-cols-3 sm:divide-x" style={{ borderColor: "var(--line)" }}>
+          <div>
+            <p className="sp-mute text-sm">Outstanding balance</p>
+            <p className="sp-display mt-1 text-3xl font-extrabold" style={{ color: outstanding > 0 ? "var(--r)" : "var(--p-ink)" }}>
+              {formatCurrency(outstanding)}
+            </p>
           </div>
-        )}
-
-        {success && (
-          <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-            {success}
+          <div className="sm:pl-6">
+            <p className="sp-mute text-sm">Paid so far</p>
+            <p className="sp-display mt-1 text-2xl font-bold">{formatCurrency(totalPaid)}</p>
+            <p className="sp-mute text-xs">Confirmed payments only</p>
           </div>
-        )}
+          <div className="sm:pl-6">
+            <p className="sp-mute text-sm">Total charged</p>
+            <p className="sp-display mt-1 text-2xl font-bold">{formatCurrency(totalAllocated)}</p>
+            <p className="sp-mute text-xs">Fees on your account</p>
+          </div>
+        </div>
+        <div className="mt-5">
+          <ProgressBar value={paidPercent} color="var(--a)" />
+          <p className="sp-mute mt-2 text-xs">{Math.round(paidPercent)}% paid</p>
+        </div>
+      </section>
 
-        <form
-          onSubmit={initiatePayment}
-          className="mt-5 grid gap-4 md:grid-cols-3"
-        >
-          <label className="text-sm font-semibold text-[#52635B]">
-            M-Pesa phone number
-            <input
-              value={phoneNumber}
-              onChange={(event) => setPhoneNumber(event.target.value)}
-              placeholder="07XXXXXXXX"
-              className="mt-2 w-full rounded-xl border border-[#DCE2DD] px-4 py-3 outline-none focus:border-[#0B5D43]"
-            />
-          </label>
+      <div className="mt-6 grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <section className="sp-card h-fit p-5">
+          <CardHeader icon={Wallet} title="Pay with M-Pesa" description="We'll send a prompt to your phone." />
 
-          <label className="text-sm font-semibold text-[#52635B]">
-            Amount (KES)
-            <input
-              type="number"
-              min="1"
-              max={outstanding}
-              step="0.01"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="Enter amount"
-              className="mt-2 w-full rounded-xl border border-[#DCE2DD] px-4 py-3 outline-none focus:border-[#0B5D43]"
-            />
-          </label>
+          {error && <Notice tone={TONES.bad}>{error}</Notice>}
+          {success && <Notice tone={TONES.good}>{success}</Notice>}
 
-          <div className="flex items-end">
-            <button
-              type="submit"
-              disabled={submitting || outstanding <= 0}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting ? (
-                <Loader2 size={17} className="animate-spin" />
-              ) : (
-                <Wallet size={17} />
-              )}
+          <form onSubmit={initiatePayment} className="mt-4 space-y-4">
+            <label className="block text-sm font-semibold">
+              M-Pesa phone number
+              <input
+                value={phoneNumber}
+                onChange={(event) => setPhoneNumber(event.target.value)}
+                placeholder="07XXXXXXXX"
+                className="sp-input mt-2"
+              />
+            </label>
+
+            <label className="block text-sm font-semibold">
+              Amount (KES)
+              <input
+                type="number"
+                min="1"
+                max={outstanding}
+                step="0.01"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="Enter amount"
+                className="sp-input mt-2"
+              />
+            </label>
+
+            <button type="submit" disabled={submitting || outstanding <= 0} className="sp-btn w-full">
+              {submitting ? <Loader2 size={17} className="animate-spin" /> : <Wallet size={17} />}
               {submitting ? "Sending request..." : "Pay with M-Pesa"}
             </button>
-          </div>
-        </form>
+          </form>
 
-        <p className="mt-3 text-xs text-[#89958F]">
-          Payments remain pending until M-Pesa confirms the transaction.
-          Pending and failed payments do not reduce your balance.
-        </p>
-      </div>
-
-      <div className="mt-6 overflow-hidden rounded-2xl border border-[#E4E8E2] bg-white shadow-sm">
-        <div className="border-b border-[#E9ECE7] px-5 py-4">
-          <h2 className="font-bold text-[#17382E]">Payment history</h2>
-          <p className="mt-1 text-xs text-[#87938D]">
-            Receipts are available only for confirmed transactions.
+          <p className="sp-mute mt-3 text-xs">
+            Payments stay pending until M-Pesa confirms them. Pending and failed
+            payments don't reduce your balance.
           </p>
-        </div>
+        </section>
 
-        {!payments.length ? (
-          <p className="px-5 py-10 text-center text-sm text-[#7A8982]">
-            No payment transactions have been recorded.
-          </p>
-        ) : (
-          <div className="divide-y divide-[#EEF0EC]">
-            {payments.map((payment) => (
-              <div
-                key={payment.id}
-                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="break-all text-sm font-bold text-[#294A3F]">
-                    {payment.mpesa_receipt_number ||
-                      payment.transaction_id ||
-                      `Payment #${payment.id}`}
-                  </p>
+        <section className="sp-card min-w-0 p-5">
+          <CardHeader
+            icon={Clock3}
+            title="Payment history"
+            description="Receipts are available for confirmed payments."
+          />
 
-                  <p className="mt-1 text-xs text-[#89958F]">
-                    {formatDate(payment.paid_at || payment.updated_at)}
-                  </p>
+          {!payments.length ? (
+            <InlineEmpty>No payments recorded yet.</InlineEmpty>
+          ) : (
+            <div>
+              {payments.map((payment) => {
+                const tone =
+                  payment.status === "CONFIRMED"
+                    ? TONES.good
+                    : payment.status === "FAILED"
+                      ? TONES.bad
+                      : TONES.warn;
 
-                  <span
-                    className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                      payment.status === "CONFIRMED"
-                        ? "bg-[#EAF3EE] text-[#0B5D43]"
-                        : payment.status === "FAILED"
-                          ? "bg-[#FFF0EE] text-[#B33A31]"
-                          : "bg-[#FFF7E4] text-[#9A7600]"
-                    }`}
-                  >
-                    {payment.status}
-                  </span>
-                </div>
+                return (
+                  <div key={payment.id} className="sp-row flex-wrap">
+                    <div className="min-w-0">
+                      <p className="break-all text-sm font-semibold">
+                        {payment.mpesa_receipt_number ||
+                          payment.transaction_id ||
+                          `Payment #${payment.id}`}
+                      </p>
+                      <p className="sp-mute mt-0.5 text-xs">
+                        {formatDate(payment.paid_at || payment.updated_at)}
+                      </p>
+                    </div>
 
-                <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-                  <p className="font-extrabold text-[#0B5D43]">
-                    {formatCurrency(payment.amount)}
-                  </p>
-
-                  {payment.status === "CONFIRMED" && (
-                    <button
-                      onClick={() =>
-                        printFeeReceipt(payment, student, account)
-                      }
-                      className="rounded-xl bg-[#0B5D43] px-4 py-2.5 text-xs font-bold text-white"
-                    >
-                      Print receipt
-                    </button>
-                  )}
-
-                  {payment.status === "PENDING" && (
-                    <span className="text-xs text-[#9A7600]">
-                      Awaiting confirmation
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                    <div className="flex items-center gap-3">
+                      <Chip tone={tone}>
+                        {payment.status === "PENDING" ? "Awaiting confirmation" : payment.status === "CONFIRMED" ? "Confirmed" : "Failed"}
+                      </Chip>
+                      <p className="sp-display font-bold">{formatCurrency(payment.amount)}</p>
+                      {payment.status === "CONFIRMED" && (
+                        <button
+                          onClick={() => printFeeReceipt(payment, student, account)}
+                          className="sp-btn sp-btn-ghost"
+                          style={{ padding: "7px 12px", fontSize: 13 }}
+                        >
+                          Receipt
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
+}
+
+/* =======================================================
+   MASTERY BAR (shared)
+======================================================= */
+
+function MasterySplit({ counts, total }) {
+  return (
+    <div>
+      <div className="flex h-3 overflow-hidden rounded-full" style={{ background: "var(--track)" }}>
+        {Object.entries(counts).map(([level, count]) =>
+          count ? (
+            <i
+              key={level}
+              title={`${level}: ${count}`}
+              style={{
+                width: `${(count / total) * 100}%`,
+                background: MASTERY[level].bar,
+              }}
+            />
+          ) : null
+        )}
+      </div>
+
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {Object.entries(counts).map(([level, count]) => (
+          <li key={level} className="flex items-center justify-between gap-2 text-sm">
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: MASTERY[level].bar }} />
+              <span className="font-semibold">{level}</span>
+              <span className="sp-mute text-xs">{MASTERY[level].label}</span>
+            </span>
+            <span className="font-bold">{count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AreaProgress({ competencies }) {
+  const rows = Object.entries(LEARNING_AREAS)
+    .map(([code, area]) => {
+      const records = competencies.filter((item) => item.learning_area === code);
+      if (!records.length) return null;
+      const achieved = records.filter((item) => ["EE", "ME"].includes(item.mastery_level)).length;
+      return { code, area, progress: Math.round((achieved / records.length) * 100), total: records.length };
+    })
+    .filter(Boolean);
+
+  if (!rows.length) {
+    return <InlineEmpty>Progress shows up once your teacher records assessments.</InlineEmpty>;
+  }
+
+  return (
+    <div className="space-y-4">
+      {rows.map(({ code, area, progress, total }) => (
+        <div key={code}>
+          <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+            <span className="flex items-center gap-2 font-semibold">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: area.color }} />
+              {area.label}
+            </span>
+            <span className="sp-mute text-xs">
+              {total} {total === 1 ? "record" : "records"}
+              <b className="ml-2 text-sm" style={{ color: "var(--ink)" }}>{progress}%</b>
+            </span>
+          </div>
+          <ProgressBar value={progress} color={area.color} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function countMastery(competencies) {
+  return {
+    EE: competencies.filter((item) => item.mastery_level === "EE").length,
+    ME: competencies.filter((item) => item.mastery_level === "ME").length,
+    AE: competencies.filter((item) => item.mastery_level === "AE").length,
+    BE: competencies.filter((item) => item.mastery_level === "BE").length,
+  };
 }
 
 /* =======================================================
@@ -1402,555 +1225,278 @@ function StudentOverview({
   streak,
   onOpenAssignments,
 }) {
-  const masteryCounts = useMemo(
-    () => ({
-      EE: competencies.filter((item) => item.mastery_level === "EE").length,
-      ME: competencies.filter((item) => item.mastery_level === "ME").length,
-      AE: competencies.filter((item) => item.mastery_level === "AE").length,
-      BE: competencies.filter((item) => item.mastery_level === "BE").length,
-    }),
-    [competencies]
-  );
+  const masteryCounts = useMemo(() => countMastery(competencies), [competencies]);
 
   const total = competencies.length;
   const mastered = masteryCounts.EE + masteryCounts.ME;
-  const percentage = total
-    ? Math.round((mastered / total) * 100)
-    : 0;
+  const percentage = total ? Math.round((mastered / total) * 100) : 0;
 
   const account = getAccount(ledger);
-  const submitted = assignments.filter(
-    (item) => item.my_submission
-  ).length;
+  const outstanding = account.outstanding_balance ?? account.balance ?? 0;
+  const submitted = assignments.filter((item) => item.my_submission).length;
+  const toDo = assignments.length - submitted;
 
-  const learningAreaCount = new Set(
-    competencies.map((item) => item.learning_area)
-  ).size;
+  const nextDue = useMemo(
+    () =>
+      assignments
+        .filter((item) => !item.my_submission && item.due_date)
+        .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))[0],
+    [assignments]
+  );
 
-  const firstName =
-    student?.first_name || getStudentName(student).split(" ")[0];
+  const learningAreaCount = new Set(competencies.map((item) => item.learning_area)).size;
+  const firstName = student?.first_name || getStudentName(student).split(" ")[0];
+
+  const stats = [
+    { label: "Learning progress", value: `${percentage}%`, note: "EE and ME results" },
+    { label: "Learning areas", value: learningAreaCount, note: "With assessments" },
+    { label: "Assignments to do", value: toDo, note: `${submitted} submitted` },
+    { label: "Fees balance", value: formatCurrency(outstanding), note: "Still to pay" },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* WELCOME SECTION + TOP-RIGHT STREAK */}
-      <section className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="relative flex min-h-[260px] flex-col justify-between overflow-hidden rounded-3xl bg-[#0B5D43] p-6 text-white sm:p-8">
-          <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border-[35px] border-white/5" />
-          <div className="pointer-events-none absolute -bottom-24 right-24 h-64 w-64 rounded-full border-[35px] border-white/5" />
+      {/* HERO + STREAK */}
+      <section className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div
+          className="relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 text-white sm:p-8"
+          style={{ background: "var(--p)", minHeight: 260 }}
+        >
+          <div
+            className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full"
+            style={{ background: "rgba(255,255,255,.12)" }}
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 right-28 h-56 w-56 rounded-full"
+            style={{ background: "rgba(255,255,255,.08)" }}
+          />
 
-          <div className="relative z-10">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B9D9CA]">
-              {SCHOOL_NAME}
-            </p>
-
-            <h1 className="mt-5 max-w-2xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
-              Welcome back, {firstName}.
+          <div className="relative">
+            <p className="text-sm font-semibold text-white/85">{SCHOOL_DISPLAY}</p>
+            <h1 className="mt-3 max-w-xl text-3xl font-extrabold leading-tight sm:text-4xl" style={{ color: "#fff" }}>
+              Hi {firstName}, let's keep learning.
             </h1>
-
-            <p className="mt-3 max-w-xl text-sm leading-7 text-[#D2E7DC]">
-              Your learning journey continues here. Check your progress,
-              complete your assignments and keep building your skills.
+            <p className="mt-3 max-w-lg text-base text-white/90">
+              {nextDue
+                ? `Next up: "${nextDue.title}", due ${formatDateTime(nextDue.due_date)}.`
+                : toDo > 0
+                  ? `You have ${toDo} ${toDo === 1 ? "assignment" : "assignments"} to finish.`
+                  : "You're all caught up. Review your progress or ask DARASA-AI for practice."}
             </p>
           </div>
 
-          <div className="relative z-10 mt-7 flex flex-wrap gap-2">
-            {student?.grade && (
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">
-                {student.grade}
-              </span>
-            )}
-
-            {student?.classroom?.name && (
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">
-                {student.classroom.name}
-              </span>
-            )}
-
-            {student?.admission_number && (
-              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">
-                Admission: {student.admission_number}
-              </span>
-            )}
+          <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {student?.grade && (
+                <span className="sp-chip" style={{ background: "rgba(255,255,255,.2)" }}>{student.grade}</span>
+              )}
+              {student?.classroom?.name && (
+                <span className="sp-chip" style={{ background: "rgba(255,255,255,.2)" }}>{student.classroom.name}</span>
+              )}
+              {student?.admission_number && (
+                <span className="sp-chip" style={{ background: "rgba(255,255,255,.2)" }}>
+                  Adm {student.admission_number}
+                </span>
+              )}
+            </div>
+            <button onClick={onOpenAssignments} className="sp-btn sp-btn-light">
+              Open assignments <ArrowRight size={16} />
+            </button>
           </div>
         </div>
 
-        {/* Streak stays at the TOP RIGHT of the welcome section */}
         <StudentLearningStreak streak={streak} />
       </section>
 
-      {/* QUICK STATS */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard
-          icon={BarChart3}
-          label="Learning progress"
-          value={`${percentage}%`}
-          description="EE and ME mastery"
-        />
-
-        <StatCard
-          icon={BookOpenCheck}
-          label="Learning areas"
-          value={learningAreaCount}
-          description="Areas with recorded assessments"
-        />
-
-        <StatCard
-          icon={ClipboardList}
-          label="Assignments"
-          value={assignments.length}
-          description={`${submitted} submitted`}
-        />
-
-        <StatCard
-          icon={Wallet}
-          label="Outstanding fees"
-          value={formatCurrency(
-            account.outstanding_balance ?? account.balance ?? 0
-          )}
-          description="Remaining account balance"
-        />
-
-        <StatCard
-          icon={Bell}
-          label="Notifications"
-          value={notifications.length}
-          description="School updates"
-        />
-      </section>
-
-      {/* LEARNING ASSISTANT */}
-      <StudentAIAssistant
-        competencies={competencies}
-        recommendations={recommendations}
-      />
-
-      {/* ASSIGNMENTS */}
-      <section className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
-              <ClipboardList size={21} />
-            </div>
-
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                My assignments
-              </h2>
-              <p className="mt-1 text-sm text-[#7A8982]">
-                {assignments.length
-                  ? `${assignments.length} published · ${submitted} submitted · ${assignments.length - submitted} remaining`
-                  : "Your published assignments will appear here."}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={onOpenAssignments}
-            className="flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084B36]"
+      {/* STAT STRIP */}
+      <section className="sp-card grid grid-cols-2 lg:grid-cols-4">
+        {stats.map((stat, index) => (
+          <div
+            key={stat.label}
+            className="p-5"
+            style={{
+              borderLeft: index % 2 === 1 || index > 0 ? "1px solid var(--line)" : "0",
+              borderTop: index > 1 ? "1px solid var(--line)" : "0",
+            }}
           >
-            View all assignments
-            <ArrowRight size={16} />
-          </button>
-        </div>
-
-        {assignments.length > 0 ? (
-          <div className="mt-5 divide-y divide-[#EEF0EC]">
-            {assignments.slice(0, 4).map((assignment) => (
-              <div
-                key={assignment.id}
-                className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0">
-                  <p className="font-bold text-[#294A3F]">
-                    {assignment.title}
-                  </p>
-                  <p className="mt-1 text-xs text-[#89958F]">
-                    {assignment.total_marks} marks · Due{" "}
-                    {formatDateTime(assignment.due_date)}
-                  </p>
-                </div>
-
-                <span
-                  className={`w-fit rounded-full px-3 py-1.5 text-[10px] font-bold ${
-                    assignment.my_submission
-                      ? "bg-[#EAF3EE] text-[#0B5D43]"
-                      : "bg-[#FFF7E4] text-[#9A7600]"
-                  }`}
-                >
-                  {assignment.my_submission ? "SUBMITTED" : "TO DO"}
-                </span>
-              </div>
-            ))}
+            <p className="sp-mute text-sm">{stat.label}</p>
+            <p className="sp-display mt-1 break-words text-2xl font-extrabold">{stat.value}</p>
+            <p className="sp-mute text-xs">{stat.note}</p>
           </div>
-        ) : (
-          <p className="mt-5 rounded-xl bg-[#F8FAF8] p-5 text-center text-sm text-[#7A8982]">
-            No assignments have been published to your classroom yet.
-          </p>
-        )}
+        ))}
       </section>
 
-      {/* LEARNING PROGRESS + MASTERY */}
-      <section className="grid gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Learning progress
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Competency development by learning area
-              </p>
-            </div>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        {/* MAIN COLUMN */}
+        <div className="min-w-0 space-y-6">
+          <section className="sp-card p-5 sm:p-6">
+            <CardHeader
+              icon={ClipboardList}
+              title="Your assignments"
+              description={
+                assignments.length
+                  ? `${assignments.length} published, ${submitted} submitted, ${toDo} to do`
+                  : "Published assignments will appear here."
+              }
+              action={
+                <button onClick={onOpenAssignments} className="sp-btn sp-btn-ghost" style={{ padding: "7px 14px", fontSize: 13 }}>
+                  View all
+                </button>
+              }
+            />
 
-            <div className="rounded-xl bg-[#EAF3EE] p-2.5 text-[#0B5D43]">
-              <TrendingUpIcon />
-            </div>
-          </div>
-
-          <div className="mt-6 space-y-5">
-            {Object.entries(LEARNING_AREAS).map(([code, label]) => {
-              const records = competencies.filter(
-                (item) => item.learning_area === code
-              );
-
-              if (!records.length) return null;
-
-              const achieved = records.filter((item) =>
-                ["EE", "ME"].includes(item.mastery_level)
-              ).length;
-
-              const progress = Math.round(
-                (achieved / records.length) * 100
-              );
-
-              return (
-                <div key={code}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-lg px-2 py-1 text-[10px] font-extrabold ${AREA_STYLES[code]}`}
-                      >
-                        {code}
-                      </span>
-                      <span className="text-sm font-semibold text-[#294A3F]">
-                        {label}
-                      </span>
+            {assignments.length > 0 ? (
+              <div>
+                {assignments.slice(0, 4).map((assignment) => {
+                  const state = getAssignmentState(assignment);
+                  return (
+                    <div key={assignment.id} className="sp-row">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{assignment.title}</p>
+                        <p className="sp-mute text-xs">
+                          {assignment.total_marks} marks, due {formatDateTime(assignment.due_date)}
+                        </p>
+                      </div>
+                      <Chip tone={STATE_CHIP[state].tone}>{STATE_CHIP[state].label}</Chip>
                     </div>
-
-                    <span className="text-xs font-extrabold text-[#0B5D43]">
-                      {progress}%
-                    </span>
-                  </div>
-
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E9EEE9]">
-                    <div
-                      className="h-full rounded-full bg-[#238052] transition-all duration-500"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-
-            {!competencies.length && (
-              <p className="rounded-xl bg-[#F8FAF8] p-5 text-center text-sm text-[#7A8982]">
-                Learning progress will appear when assessments are recorded.
-              </p>
+                  );
+                })}
+              </div>
+            ) : (
+              <InlineEmpty>No assignments have been published to your classroom yet.</InlineEmpty>
             )}
-          </div>
-        </div>
+          </section>
 
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Competency mastery
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Your CBC assessment levels
-              </p>
-            </div>
+          <StudentAIAssistant competencies={competencies} recommendations={recommendations} />
 
-            <div className="rounded-xl bg-[#FFF7E4] p-2.5 text-[#9A7600]">
-              <Target size={20} />
-            </div>
-          </div>
+          <section className="sp-card p-5 sm:p-6">
+            <CardHeader
+              icon={BarChart3}
+              title="Progress by learning area"
+              description="Share of assessments at EE or ME"
+            />
+            <AreaProgress competencies={competencies} />
+          </section>
 
-          <div className="mt-6 space-y-4">
-            {Object.entries(masteryCounts).map(([level, count]) => {
-              const levelPercentage = total
-                ? Math.round((count / total) * 100)
-                : 0;
-
-              return (
-                <div key={level}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${MASTERY_STYLES[level]}`}
-                      >
-                        {level}
-                      </span>
-                      <span className="ml-2 text-xs text-[#718078]">
-                        {MASTERY_LABELS[level]}
-                      </span>
+          <section className="sp-card p-5 sm:p-6">
+            <CardHeader icon={Award} title="Recent assessments" description="Your latest competency records" />
+            {competencies.length ? (
+              <div>
+                {competencies.slice(0, 5).map((item) => (
+                  <div key={item.id} className="sp-row">
+                    <div className="min-w-0">
+                      <p className="font-semibold">
+                        {LEARNING_AREAS[item.learning_area]?.label || item.learning_area}
+                      </p>
+                      <p className="sp-mute truncate text-xs">{item.strand || "Competency assessment"}</p>
                     </div>
-
-                    <span className="text-sm font-extrabold text-[#294A3F]">
-                      {count}
-                    </span>
+                    {item.mastery_level ? (
+                      <Chip tone={MASTERY[item.mastery_level]?.tone}>{item.mastery_level}</Chip>
+                    ) : (
+                      <span className="sp-mute">-</span>
+                    )}
                   </div>
+                ))}
+              </div>
+            ) : (
+              <InlineEmpty>No assessments recorded yet.</InlineEmpty>
+            )}
+          </section>
+        </div>
 
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E9EEE9]">
-                    <div
-                      className="h-full rounded-full bg-[#0B5D43] transition-all duration-500"
-                      style={{ width: `${levelPercentage}%` }}
-                    />
+        {/* SIDE COLUMN */}
+        <aside className="min-w-0 space-y-6">
+          <section className="sp-card p-5">
+            <CardHeader icon={Target} title="Competency mastery" description="Your CBC levels" />
+            {total ? (
+              <MasterySplit counts={masteryCounts} total={total} />
+            ) : (
+              <InlineEmpty>Levels appear once assessments are recorded.</InlineEmpty>
+            )}
+          </section>
+
+          <section className="sp-card p-5">
+            <CardHeader icon={Sparkles} title="What to practise next" description="Suggestions for you" />
+            {recommendations.length ? (
+              <ul>
+                {recommendations.slice(0, 4).map((item, index) => (
+                  <li key={item.id || index} className="sp-row items-start">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">
+                        {item.title || item.learning_area || "Learning recommendation"}
+                      </p>
+                      <p className="sp-mute mt-0.5 text-xs leading-5">
+                        {item.description || item.reason || item.message || "Continue practising this learning area."}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <InlineEmpty>No recommendations yet.</InlineEmpty>
+            )}
+          </section>
+
+          <section className="sp-card p-5">
+            <CardHeader icon={Wallet} title="Recent payments" description="Latest fee activity" />
+            {payments.length ? (
+              <div>
+                {payments.slice(0, 4).map((payment) => (
+                  <div key={payment.id} className="sp-row">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
+                        {payment.mpesa_receipt_number || payment.transaction_id || `Payment #${payment.id}`}
+                      </p>
+                      <p className="sp-mute text-xs">{formatDate(payment.paid_at || payment.updated_at)}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="sp-display text-sm font-bold">{formatCurrency(payment.amount)}</p>
+                      <p className="sp-mute text-xs">{payment.status}</p>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 rounded-xl bg-[#F2F8F4] p-4">
-            <p className="text-xs font-semibold text-[#61756B]">
-              Overall mastery
-            </p>
-            <p className="mt-1 text-3xl font-extrabold text-[#0B5D43]">
-              {percentage}%
-            </p>
-            <p className="mt-1 text-xs text-[#718078]">
-              Based on recorded EE and ME competency assessments.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ASSESSMENTS + RECOMMENDATIONS */}
-      <section className="grid gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Recent assessments
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Your latest competency records
-              </p>
-            </div>
-
-            <Award size={20} className="text-[#0B5D43]" />
-          </div>
-
-          <div className="mt-4 divide-y divide-[#EEF0EC]">
-            {competencies.slice(0, 5).map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#294A3F]">
-                    {LEARNING_AREAS[item.learning_area] ||
-                      item.learning_area}
-                  </p>
-                  <p className="mt-1 truncate text-xs text-[#89958F]">
-                    {item.strand || "Competency assessment"}
-                  </p>
-                </div>
-
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-                    MASTERY_STYLES[item.mastery_level] || ""
-                  }`}
-                >
-                  {item.mastery_level || "—"}
-                </span>
+                ))}
               </div>
-            ))}
-
-            {!competencies.length && (
-              <p className="py-6 text-center text-sm text-[#7A8982]">
-                No assessments recorded yet.
-              </p>
+            ) : (
+              <InlineEmpty>No fee payments recorded.</InlineEmpty>
             )}
-          </div>
-        </div>
+          </section>
 
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Learning recommendations
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Suggested next steps for your learning
-              </p>
-            </div>
-
-            <Sparkles size={20} className="text-[#B18A31]" />
-          </div>
-
-          <div className="mt-4 divide-y divide-[#EEF0EC]">
-            {recommendations.slice(0, 5).map((item, index) => (
-              <div key={item.id || index} className="flex gap-3 py-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAF3EE] text-xs font-bold text-[#0B5D43]">
-                  {index + 1}
-                </span>
-
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#294A3F]">
-                    {item.title ||
-                      item.learning_area ||
-                      "Learning recommendation"}
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-[#7A8982]">
-                    {item.description ||
-                      item.reason ||
-                      item.message ||
-                      "Continue practising this learning area."}
-                  </p>
-                </div>
+          <section className="sp-card p-5">
+            <CardHeader icon={Bell} title="School updates" description={`${notifications.length} notifications`} />
+            {notifications.length ? (
+              <div>
+                {notifications.slice(0, 4).map((item) => (
+                  <div key={item.id} className="sp-row items-start">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{item.subject || "School notification"}</p>
+                      <p className="sp-mute mt-0.5 line-clamp-2 text-xs leading-5">
+                        {item.message || "You have a new notification."}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-
-            {!recommendations.length && (
-              <p className="py-6 text-center text-sm text-[#7A8982]">
-                No recommendations available yet.
-              </p>
+            ) : (
+              <InlineEmpty>No notifications.</InlineEmpty>
             )}
-          </div>
-        </div>
-      </section>
+          </section>
 
-      {/* FEES + NOTIFICATIONS */}
-      <section className="grid gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Recent fee payments
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Your latest payment activity
-              </p>
+          <section className="rounded-2xl p-5" style={{ background: "var(--a-soft)" }}>
+            <h2 className="text-base font-bold">Adaptive learning profile</h2>
+            <p className="sp-mute mt-1 text-xs">Based on your recorded competency history.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="sp-chip sp-surface">
+                Intervention records: {adaptiveProfile?.intervention_count || 0}
+              </span>
+              {adaptiveProfile?.overall_mastery && (
+                <span className="sp-chip sp-surface">Overall mastery: {adaptiveProfile.overall_mastery}</span>
+              )}
             </div>
-
-            <Wallet size={20} className="text-[#0B5D43]" />
-          </div>
-
-          <div className="mt-4 divide-y divide-[#EEF0EC]">
-            {payments.slice(0, 4).map((payment) => (
-              <div
-                key={payment.id}
-                className="flex items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#294A3F]">
-                    {payment.mpesa_receipt_number ||
-                      payment.transaction_id ||
-                      `Payment #${payment.id}`}
-                  </p>
-                  <p className="mt-1 text-xs text-[#89958F]">
-                    {formatDate(payment.paid_at || payment.updated_at)}
-                  </p>
-                </div>
-
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-extrabold text-[#0B5D43]">
-                    {formatCurrency(payment.amount)}
-                  </p>
-                  <p className="mt-1 text-[10px] font-bold text-[#89958F]">
-                    {payment.status}
-                  </p>
-                </div>
-              </div>
-            ))}
-
-            {!payments.length && (
-              <p className="py-6 text-center text-sm text-[#7A8982]">
-                No fee payments recorded.
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E4E8E2] bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-extrabold text-[#17382E]">
-                Recent notifications
-              </h2>
-              <p className="mt-1 text-xs text-[#89958F]">
-                Important school updates
-              </p>
-            </div>
-
-            <Bell size={20} className="text-[#0B5D43]" />
-          </div>
-
-          <div className="mt-4 divide-y divide-[#EEF0EC]">
-            {notifications.slice(0, 4).map((item) => (
-              <div key={item.id} className="flex gap-3 py-3">
-                <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EAF3EE] text-[#0B5D43]">
-                  <Bell size={14} />
-                </span>
-
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#294A3F]">
-                    {item.subject || "School notification"}
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#7A8982]">
-                    {item.message || "You have a new notification."}
-                  </p>
-                </div>
-              </div>
-            ))}
-
-            {!notifications.length && (
-              <p className="py-6 text-center text-sm text-[#7A8982]">
-                No notifications available.
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ADAPTIVE PROFILE */}
-      <section className="rounded-2xl border border-[#DCE9E1] bg-[#F2F8F4] p-5 sm:p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#0B5D43]">
-            <Target size={20} />
-          </div>
-
-          <div>
-            <h2 className="font-extrabold text-[#17382E]">
-              Your adaptive learning profile
-            </h2>
-            <p className="mt-1 text-xs text-[#6F8078]">
-              Insights based on your recorded competency history.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <span className="rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#456057]">
-            Intervention records:{" "}
-            {adaptiveProfile?.intervention_count || 0}
-          </span>
-
-          {adaptiveProfile?.overall_mastery && (
-            <span className="rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#456057]">
-              Overall mastery: {adaptiveProfile.overall_mastery}
-            </span>
-          )}
-        </div>
-      </section>
+          </section>
+        </aside>
+      </div>
     </div>
   );
-}
-
-function TrendingUpIcon() {
-  return <BarChart3 size={20} />;
 }
 
 /* =======================================================
@@ -1958,67 +1504,41 @@ function TrendingUpIcon() {
 ======================================================= */
 
 function StudentProgress({ competencies }) {
-  const counts = {
-    EE: competencies.filter((item) => item.mastery_level === "EE").length,
-    ME: competencies.filter((item) => item.mastery_level === "ME").length,
-    AE: competencies.filter((item) => item.mastery_level === "AE").length,
-    BE: competencies.filter((item) => item.mastery_level === "BE").length,
-  };
-
+  const counts = countMastery(competencies);
   const total = competencies.length;
-  const percentage = total
-    ? Math.round(((counts.EE + counts.ME) / total) * 100)
-    : 0;
+  const percentage = total ? Math.round(((counts.EE + counts.ME) / total) * 100) : 0;
 
   return (
     <div>
-      <SectionHeader
-        title="My Progress"
-        description="Track your CBC competency development across learning areas."
+      <PageHeader
+        title="My progress"
+        description="How your CBC competencies are developing across learning areas."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <StatCard
-          icon={BarChart3}
-          label="Overall mastery"
-          value={`${percentage}%`}
-          description="EE + ME assessments"
-        />
-        <StatCard
-          icon={BookOpenCheck}
-          label="Assessments"
-          value={total}
-          description="Recorded competency records"
-        />
-        <StatCard
-          icon={GraduationCap}
-          label="Developing areas"
-          value={counts.AE + counts.BE}
-          description="Assessments needing attention"
-        />
-      </div>
+      <section className="sp-card grid gap-6 p-5 sm:p-6 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div>
+          <p className="sp-mute text-sm">Overall mastery</p>
+          <p className="sp-display text-6xl font-extrabold" style={{ color: "var(--p-ink)" }}>
+            {percentage}%
+          </p>
+          <p className="sp-mute mt-1 text-sm">
+            {total} assessments, {counts.AE + counts.BE} need attention
+          </p>
+        </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Object.entries(counts).map(([level, count]) => (
-          <div
-            key={level}
-            className="rounded-2xl border border-[#E4E8E2] bg-white p-5"
-          >
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-bold ${MASTERY_STYLES[level]}`}
-            >
-              {level}
-            </span>
+        <div className="self-center">
+          {total ? (
+            <MasterySplit counts={counts} total={total} />
+          ) : (
+            <InlineEmpty>Your results will appear here once assessments are recorded.</InlineEmpty>
+          )}
+        </div>
+      </section>
 
-            <p className="mt-4 text-2xl font-extrabold text-[#17382E]">
-              {count}
-            </p>
-            <p className="mt-1 text-xs text-[#7A8982]">
-              {MASTERY_LABELS[level]}
-            </p>
-          </div>
-        ))}
-      </div>
+      <section className="sp-card mt-6 p-5 sm:p-6">
+        <CardHeader icon={BarChart3} title="By learning area" description="Share of assessments at EE or ME" />
+        <AreaProgress competencies={competencies} />
+      </section>
     </div>
   );
 }
@@ -2030,56 +1550,41 @@ function StudentProgress({ competencies }) {
 function StudentAssessments({ competencies }) {
   return (
     <div>
-      <SectionHeader
-        title="My Assessments"
-        description="Review competency assessments recorded by your teachers."
+      <PageHeader
+        title="My assessments"
+        description="Competency assessments recorded by your teachers."
       />
 
       {!competencies.length ? (
         <EmptyState
           title="No assessments yet"
-          description="Your assessments will appear here when your teacher records learning evidence."
+          description="They'll appear here when your teacher records learning evidence."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#E4E8E2] bg-white">
-          <table className="w-full min-w-[650px] text-left">
-            <thead className="bg-[#FAFBF9] text-xs uppercase text-[#87938D]">
+        <div className="sp-card overflow-x-auto">
+          <table className="min-w-[620px]">
+            <thead>
               <tr>
-                <th className="p-4">Learning area</th>
-                <th className="p-4">Strand</th>
-                <th className="p-4">Mastery</th>
-                <th className="p-4">Date</th>
+                <th>Learning area</th>
+                <th>Strand</th>
+                <th>Level</th>
+                <th>Date</th>
               </tr>
             </thead>
-
             <tbody>
               {competencies.map((item) => (
-                <tr
-                  key={item.id}
-                  className="border-t border-[#EEF0EC] text-sm"
-                >
-                  <td className="p-4 font-semibold text-[#294A3F]">
-                    {LEARNING_AREAS[item.learning_area] ||
-                      item.learning_area}
+                <tr key={item.id}>
+                  <td className="font-semibold">
+                    <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: LEARNING_AREAS[item.learning_area]?.color || "#9aa0ae" }} />
+                    {LEARNING_AREAS[item.learning_area]?.label || item.learning_area}
                   </td>
-
-                  <td className="p-4 text-[#68766F]">
-                    {item.strand || "—"}
-                  </td>
-
-                  <td className="p-4">
-                    <span
-                      className={`rounded-full px-2 py-1 text-xs font-bold ${
-                        MASTERY_STYLES[item.mastery_level] || ""
-                      }`}
-                    >
+                  <td className="sp-mute">{item.strand || "-"}</td>
+                  <td>
+                    <Chip tone={MASTERY[item.mastery_level]?.tone}>
                       {item.mastery_level}
-                    </span>
+                    </Chip>
                   </td>
-
-                  <td className="p-4 text-[#68766F]">
-                    {formatDate(item.assessed_on)}
-                  </td>
+                  <td className="sp-mute">{formatDate(item.assessed_on)}</td>
                 </tr>
               ))}
             </tbody>
@@ -2097,35 +1602,29 @@ function StudentAssessments({ competencies }) {
 function StudentRecommendations({ recommendations }) {
   return (
     <div>
-      <SectionHeader
-        title="Personalised Recommendations"
-        description="Learning suggestions generated from your competency history."
+      <PageHeader
+        title="Recommendations"
+        description="Practice suggestions based on your competency history."
       />
 
       {!recommendations.length ? (
         <EmptyState
           title="No recommendations yet"
-          description="Recommendations will appear as more competency evidence is recorded."
+          description="They'll appear as more of your work is assessed."
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {recommendations.map((item, index) => (
-            <div
-              key={item.id || index}
-              className="rounded-2xl border border-[#E4E8E2] bg-white p-5"
-            >
-              <h3 className="font-bold text-[#17382E]">
-                {item.title ||
-                  item.learning_area ||
-                  "Learning recommendation"}
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-[#718078]">
-                {item.description ||
-                  item.reason ||
-                  item.message ||
-                  "Continue practising this learning area."}
-              </p>
+            <div key={item.id || index} className="sp-card flex gap-4 p-5">
+              <IconBadge icon={Sparkles} tone="p" />
+              <div className="min-w-0">
+                <h3 className="font-bold">
+                  {item.title || item.learning_area || "Learning recommendation"}
+                </h3>
+                <p className="sp-mute mt-1 text-sm leading-6">
+                  {item.description || item.reason || item.message || "Continue practising this learning area."}
+                </p>
+              </div>
             </div>
           ))}
         </div>
@@ -2141,32 +1640,30 @@ function StudentRecommendations({ recommendations }) {
 function StudentNotifications({ notifications }) {
   return (
     <div>
-      <SectionHeader
+      <PageHeader
         title="Notifications"
-        description="Stay updated with important school and learning information."
+        description="Updates from your school and teachers."
       />
 
       {!notifications.length ? (
         <EmptyState
           title="No notifications"
-          description="New school and learning notifications will appear here."
+          description="New school and learning updates will appear here."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="sp-card px-5">
           {notifications.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-2xl border border-[#E4E8E2] bg-white p-5"
-            >
-              <h3 className="font-bold text-[#17382E]">
-                {item.subject || "School notification"}
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-[#718078]">
-                {item.message || "You have a new notification."}
-              </p>
-
-              <p className="mt-2 text-xs text-[#98A39E]">
+            <div key={item.id} className="sp-row items-start">
+              <div className="flex min-w-0 gap-3">
+                <IconBadge icon={Bell} size={36} />
+                <div className="min-w-0">
+                  <h3 className="font-bold">{item.subject || "School notification"}</h3>
+                  <p className="sp-mute mt-1 text-sm leading-6">
+                    {item.message || "You have a new notification."}
+                  </p>
+                </div>
+              </div>
+              <p className="sp-mute shrink-0 text-xs">
                 {formatDate(item.sent_at || item.created_at)}
               </p>
             </div>
@@ -2182,8 +1679,6 @@ function StudentNotifications({ notifications }) {
 ======================================================= */
 
 function StudentPortal({ section = "overview" }) {
-  useInterFont();
-
   const [student, setStudent] = useState(null);
   const [competencies, setCompetencies] = useState([]);
   const [ledger, setLedger] = useState(null);
@@ -2213,17 +1708,11 @@ function StudentPortal({ section = "overview" }) {
       let classroom = studentData.classroom;
 
       if (classroom && typeof classroom === "number") {
-        const classroomResponse = await api.get(
-          `/classrooms/${classroom}/`
-        );
+        const classroomResponse = await api.get(`/classrooms/${classroom}/`);
         classroom = classroomResponse.data;
       }
 
-      const updatedStudent = {
-        ...studentData,
-        classroom: classroom || null,
-      };
-
+      const updatedStudent = { ...studentData, classroom: classroom || null };
       setStudent(updatedStudent);
 
       if (!classroom) {
@@ -2254,79 +1743,30 @@ function StudentPortal({ section = "overview" }) {
         api.get("/learning-streak/"),
       ]);
 
-      setCompetencies(
-        competencyResult.status === "fulfilled"
-          ? getList(competencyResult.value.data)
-          : []
-      );
-
-      setLedger(
-        ledgerResult.status === "fulfilled"
-          ? ledgerResult.value.data
-          : null
-      );
-
-      setPayments(
-        paymentResult.status === "fulfilled"
-          ? getList(paymentResult.value.data)
-          : []
-      );
-
-      setNotifications(
-        notificationResult.status === "fulfilled"
-          ? getList(notificationResult.value.data)
-          : []
-      );
-
-      setAssignments(
-        assignmentResult.status === "fulfilled"
-          ? getList(assignmentResult.value.data)
-          : []
-      );
-
-      setStreak(
-        streakResult.status === "fulfilled"
-          ? streakResult.value.data
-          : null
-      );
+      setCompetencies(competencyResult.status === "fulfilled" ? getList(competencyResult.value.data) : []);
+      setLedger(ledgerResult.status === "fulfilled" ? ledgerResult.value.data : null);
+      setPayments(paymentResult.status === "fulfilled" ? getList(paymentResult.value.data) : []);
+      setNotifications(notificationResult.status === "fulfilled" ? getList(notificationResult.value.data) : []);
+      setAssignments(assignmentResult.status === "fulfilled" ? getList(assignmentResult.value.data) : []);
+      setStreak(streakResult.status === "fulfilled" ? streakResult.value.data : null);
 
       if (streakResult.status === "rejected") {
-        console.error(
-          "Learning streak could not be loaded:",
-          streakResult.reason
-        );
+        console.error("Learning streak could not be loaded:", streakResult.reason);
       }
 
-      const [adaptiveResult, recommendationsResult] =
-        await Promise.allSettled([
-          api.get(
-            `/students/${studentData.id}/adaptive-profile/`
-          ),
-          api.get(
-            `/students/${studentData.id}/recommendations/`
-          ),
-        ]);
+      const [adaptiveResult, recommendationsResult] = await Promise.allSettled([
+        api.get(`/students/${studentData.id}/adaptive-profile/`),
+        api.get(`/students/${studentData.id}/recommendations/`),
+      ]);
 
-      setAdaptiveProfile(
-        adaptiveResult.status === "fulfilled"
-          ? adaptiveResult.value.data
-          : null
-      );
-
+      setAdaptiveProfile(adaptiveResult.status === "fulfilled" ? adaptiveResult.value.data : null);
       setRecommendations(
-        recommendationsResult.status === "fulfilled"
-          ? getList(recommendationsResult.value.data)
-          : []
+        recommendationsResult.status === "fulfilled" ? getList(recommendationsResult.value.data) : []
       );
     } catch (err) {
       console.error("Student workspace error:", err);
-
       if (!silent) {
-        setError(
-          err.response?.data?.detail ||
-            err.message ||
-            "We could not load your workspace."
-        );
+        setError(err.response?.data?.detail || err.message || "We could not load your workspace.");
       }
     } finally {
       if (!silent) {
@@ -2339,33 +1779,21 @@ function StudentPortal({ section = "overview" }) {
     loadWorkspace();
   }, [loadWorkspace]);
 
-  // Refresh workspace data after successful API changes, reconnects,
-  // and when the student returns to the browser tab.
+  // Refresh after successful API changes, reconnects, and when the
+  // student returns to the browser tab.
   useEffect(() => {
     let syncTimer = null;
     let refreshInProgress = false;
 
     const scheduleRefresh = () => {
-      if (
-        document.visibilityState !== "visible" ||
-        !navigator.onLine
-      ) {
-        return;
-      }
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
 
-      if (syncTimer) {
-        window.clearTimeout(syncTimer);
-      }
+      if (syncTimer) window.clearTimeout(syncTimer);
 
       syncTimer = window.setTimeout(async () => {
         syncTimer = null;
-
-        if (refreshInProgress) {
-          return;
-        }
-
+        if (refreshInProgress) return;
         refreshInProgress = true;
-
         try {
           await loadWorkspace({ silent: true });
         } finally {
@@ -2375,144 +1803,105 @@ function StudentPortal({ section = "overview" }) {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        scheduleRefresh();
-      }
+      if (document.visibilityState === "visible") scheduleRefresh();
     };
 
     window.addEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
     window.addEventListener("online", scheduleRefresh);
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibilityChange
-    );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
       window.removeEventListener("online", scheduleRefresh);
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibilityChange
-      );
-
-      if (syncTimer) {
-        window.clearTimeout(syncTimer);
-      }
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (syncTimer) window.clearTimeout(syncTimer);
     };
   }, [loadWorkspace]);
 
+  const reload = () => loadWorkspace();
+
   if (loading) {
     return (
-      <div
-        style={FONT_STYLE}
-        className="flex min-h-[60vh] items-center justify-center"
-      >
+      <Shell className="flex min-h-[60vh] items-center justify-center">
         <div className="text-center">
-          <Loader2
-            size={30}
-            className="mx-auto animate-spin text-[#0B5D43]"
-          />
-          <p className="mt-4 text-sm text-[#718078]">
-            Loading your learning workspace...
-          </p>
+          <Loader2 size={30} className="mx-auto animate-spin" style={{ color: "var(--p-ink)" }} />
+          <p className="sp-mute mt-4 text-sm">Loading your learning workspace...</p>
         </div>
-      </div>
+      </Shell>
     );
   }
 
   if (error && !student) {
     return (
-      <div style={FONT_STYLE}>
-        <ErrorState message={error} onRetry={loadWorkspace} />
-      </div>
+      <Shell>
+        <ErrorState message={error} onRetry={reload} />
+      </Shell>
     );
   }
 
   if (student && !student.classroom) {
     return (
-      <div style={FONT_STYLE}>
-        <ClassroomWaitingState
-          student={student}
-          onRefresh={loadWorkspace}
-          refreshing={loading}
-        />
-      </div>
+      <Shell>
+        <ClassroomWaitingState student={student} onRefresh={reload} refreshing={loading} />
+      </Shell>
     );
   }
 
   if (section === "progress") {
     return (
-      <div style={FONT_STYLE}>
+      <Shell>
         <StudentProgress competencies={competencies} />
-      </div>
+      </Shell>
     );
   }
 
   if (section === "assessments") {
     return (
-      <div style={FONT_STYLE}>
+      <Shell>
         <StudentAssessments competencies={competencies} />
-      </div>
+      </Shell>
     );
   }
 
   if (section === "assignments") {
     return (
-      <div style={FONT_STYLE}>
-        <StudentAssignments
-          assignments={assignments}
-          onRefresh={loadWorkspace}
-        />
-      </div>
+      <Shell>
+        <StudentAssignments assignments={assignments} onRefresh={reload} />
+      </Shell>
     );
   }
 
   if (section === "recommendations") {
     return (
-      <div style={FONT_STYLE}>
-        <StudentRecommendations
-          recommendations={recommendations}
-        />
-      </div>
+      <Shell>
+        <StudentRecommendations recommendations={recommendations} />
+      </Shell>
     );
   }
 
   if (section === "fees") {
     return (
-      <div style={FONT_STYLE}>
-        <StudentFees
-          ledger={ledger}
-          payments={payments}
-          student={student}
-          onRefresh={loadWorkspace}
-        />
-      </div>
+      <Shell>
+        <StudentFees ledger={ledger} payments={payments} student={student} onRefresh={reload} />
+      </Shell>
     );
   }
 
   if (section === "notifications") {
     return (
-      <div style={FONT_STYLE}>
+      <Shell>
         <StudentNotifications notifications={notifications} />
-      </div>
+      </Shell>
     );
   }
 
   return (
-    <div style={FONT_STYLE} className="space-y-5">
-      {error && (
-        <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+    <Shell className="space-y-5">
+      {error && <Notice tone={TONES.bad}>{error}</Notice>}
 
       <div className="flex justify-end">
-        <button
-          onClick={loadWorkspace}
-          className="flex items-center gap-2 rounded-xl border border-[#E1E6E1] bg-white px-4 py-2 text-xs font-semibold text-[#52635B] transition hover:border-[#0B5D43]"
-        >
-          <RefreshCw size={15} />
-          Refresh workspace
+        <button onClick={reload} className="sp-btn sp-btn-ghost" style={{ padding: "7px 14px", fontSize: 13 }}>
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -2530,7 +1919,7 @@ function StudentPortal({ section = "overview" }) {
           window.location.href = "/student-portal/assignments";
         }}
       />
-    </div>
+    </Shell>
   );
 }
 

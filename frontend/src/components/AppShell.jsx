@@ -1,4 +1,3 @@
-
 import {
   BarChart3,
   Bell,
@@ -10,16 +9,23 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Palette,
   School,
   Settings,
   Users,
   Wallet,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext.jsx";
+import { ThemeContext, ThemeProvider } from "../context/ThemeContext.jsx";
+import ThemeSettings from "./ThemeSettings.jsx";
+
+/* =======================================================
+   NAVIGATION (unchanged)
+======================================================= */
 
 const ADMIN_NAVIGATION = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
@@ -51,9 +57,7 @@ const TEACHER_NAVIGATION = [
   { label: "Settings", path: "/teacher-portal/settings", icon: Settings },
 ];
 
-const BURSAR_NAVIGATION = [
-  { label: "Finance", path: "/finance", icon: Wallet },
-];
+const BURSAR_NAVIGATION = [{ label: "Finance", path: "/finance", icon: Wallet }];
 
 function getNavigationForRole(role) {
   switch (role) {
@@ -89,16 +93,16 @@ function getRoleLabel(role) {
 function getRoleWorkspace(role) {
   switch (role) {
     case "STUDENT":
-      return "Student Workspace";
+      return "Student workspace";
     case "TEACHER":
-      return "Teacher Workspace";
+      return "Teacher workspace";
     case "BURSAR":
-      return "Finance Workspace";
+      return "Finance workspace";
     case "PLATFORM_ADMIN":
-      return "Platform Workspace";
+      return "Platform workspace";
     case "ADMIN":
     default:
-      return "School Workspace";
+      return "School workspace";
   }
 }
 
@@ -131,15 +135,12 @@ function getDisplayName(user) {
 
 function getInitials(user) {
   const name = getDisplayName(user);
-
   if (!name || name === "User") return "DS";
 
   const parts = name.trim().split(/\s+/);
-
   if (parts.length >= 2) {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
-
   return parts[0].slice(0, 2).toUpperCase();
 }
 
@@ -148,11 +149,50 @@ function getSchoolName(user) {
   return user.school_name || user.school?.name || "Darasa-AI";
 }
 
+// Exact match for a section's home page, prefix match for deeper pages
+// (e.g. /classrooms/12 keeps "Classrooms" highlighted).
+const EXACT_ONLY = ["/student-portal", "/teacher-portal"];
+
 function isActivePath(path, currentPath) {
-  return currentPath === path;
+  if (currentPath === path) return true;
+  if (EXACT_ONLY.includes(path)) return false;
+  return currentPath.startsWith(`${path}/`);
 }
 
-function AppShell({ children }) {
+/* =======================================================
+   DESIGN TOKENS (shared with the student portal)
+======================================================= */
+
+const CSS = `
+.sp{
+  font-family:var(--font-body);
+  color:var(--ink); line-height:1.55;
+}
+.sp h1,.sp h2,.sp h3,.sp .sp-display{
+  font-family:var(--font-display);
+  letter-spacing:-0.02em; color:var(--ink);
+}
+.sp-surface{background:var(--surface)}
+.sp *:focus-visible{outline:2px solid var(--a-ink);outline-offset:2px}
+.sp-mute{color:var(--mute)}
+.sp-nav{display:flex;align-items:center;gap:12px;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:500;
+  color:var(--mute);transition:background .15s,color .15s}
+.sp-nav:hover{background:var(--bg);color:var(--ink)}
+.sp-nav[aria-current="page"]{background:var(--p-soft);color:var(--p-ink);font-weight:700}
+.sp-nav.is-collapsed{justify-content:center;padding:12px}
+.sp-iconbtn{display:flex;height:40px;width:40px;align-items:center;justify-content:center;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface);color:var(--mute);transition:color .15s,border-color .15s}
+.sp-iconbtn:hover{color:var(--a-ink);border-color:var(--a)}
+.sp-avatar{display:flex;height:40px;width:40px;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px;
+  background:var(--p);color:#fff;font-size:13px;font-weight:700}
+@media (prefers-reduced-motion:reduce){.sp *{transition:none!important}}
+`;
+
+/* =======================================================
+   APP SHELL
+======================================================= */
+
+function AppShellInner({ children }) {
   const { user, logout } = useAuth();
 
   const navigate = useNavigate();
@@ -160,6 +200,8 @@ function AppShell({ children }) {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeRef = useRef(null);
 
   const role = user?.role || "ADMIN";
 
@@ -179,13 +221,30 @@ function AppShell({ children }) {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") setSidebarOpen(false);
     };
-
     window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  // Close the appearance panel on outside click or Escape.
+  useEffect(() => {
+    if (!themeOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (themeRef.current && !themeRef.current.contains(event.target)) {
+        setThemeOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setThemeOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [themeOpen]);
 
   const handleLogout = () => {
     logout();
@@ -197,7 +256,9 @@ function AppShell({ children }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7F3] text-[#17382E]">
+    <div className="sp min-h-screen" style={{ background: "var(--bg)" }}>
+      <style>{CSS}</style>
+
       {sidebarOpen && (
         <button
           type="button"
@@ -209,154 +270,97 @@ function AppShell({ children }) {
 
       <aside
         className={[
-          "fixed inset-y-0 left-0 z-50 flex flex-col",
-          "border-r border-[#E4E8E2] bg-white transition-all duration-300",
+          "fixed inset-y-0 left-0 z-50 flex flex-col transition-all duration-300",
           collapsed ? "w-[76px]" : "w-[264px]",
-          sidebarOpen
-            ? "translate-x-0"
-            : "-translate-x-full lg:translate-x-0",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         ].join(" ")}
+        style={{ background: "var(--surface)", borderRight: "1px solid var(--line)" }}
       >
+        {/* Brand */}
         <div
           className={[
-            "flex h-[76px] items-center border-b border-[#E8EBE6]",
+            "flex h-[72px] shrink-0 items-center",
             collapsed ? "justify-center px-3" : "justify-between px-5",
           ].join(" ")}
         >
           <button
             type="button"
             onClick={handleBrandClick}
-            className={[
-              "flex items-center gap-3",
-              collapsed ? "justify-center" : "",
-            ].join(" ")}
+            className="flex items-center gap-3"
+            aria-label="Go to home"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B5D43] text-white shadow-sm">
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{ background: "var(--p)" }}
+            >
               <GraduationCap size={21} />
-            </div>
+            </span>
 
             {!collapsed && (
-              <div className="text-left">
-                <p className="text-[17px] font-extrabold tracking-tight text-[#17382E]">
-                  Darasa-AI
-                </p>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8A9691]">
-                  Education OS
-                </p>
-              </div>
+              <span className="sp-display text-xl font-extrabold">Darasa-AI</span>
             )}
           </button>
 
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-2 text-[#788680] hover:bg-[#F3F5F1] hover:text-[#17382E] lg:hidden"
+            className="sp-iconbtn lg:hidden"
             aria-label="Close sidebar"
           >
-            <X size={19} />
+            <X size={18} />
           </button>
         </div>
 
-        {!collapsed && (
-          <div className="border-b border-[#E8EBE6] px-5 py-4">
-            <div className="rounded-xl bg-[#F3F7F3] px-3.5 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A9691]">
-                Current workspace
-              </p>
+        {/* Navigation */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const active = isActivePath(item.path, location.pathname);
 
-              <div className="mt-2 flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#DCEBE3] text-[10px] font-extrabold text-[#0B5D43]">
-                  {initials}
-                </div>
+            return (
+              <NavLink
+                key={item.label}
+                to={item.path}
+                end
+                title={collapsed ? item.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`sp-nav ${collapsed ? "is-collapsed" : ""}`}
+              >
+                <Icon size={19} strokeWidth={active ? 2.4 : 2} className="shrink-0" />
+                {!collapsed && <span>{item.label}</span>}
+              </NavLink>
+            );
+          })}
+        </nav>
 
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-[#26493D]">
-                    {roleLabel}
-                  </p>
-                  <p className="truncate text-[11px] text-[#82908A]">
-                    {workspaceLabel}
-                  </p>
-                </div>
+        {/* Footer: account + actions */}
+        <div className="shrink-0 space-y-2 p-3" style={{ borderTop: "1px solid var(--line)" }}>
+          {!collapsed && (
+            <div className="flex items-center gap-3 rounded-xl p-2.5" style={{ background: "var(--bg)" }}>
+              <span className="sp-avatar">{initials}</span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{displayName}</p>
+                <p className="sp-mute truncate text-xs">{roleLabel}</p>
               </div>
             </div>
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto px-3 py-5">
-          {!collapsed && (
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-[#9AA59F]">
-              Workspace
-            </p>
           )}
 
-          <nav className="space-y-1">
-            {navigation.map((item) => {
-              const Icon = item.icon;
-              const active = isActivePath(item.path, location.pathname);
-
-              return (
-                <NavLink
-                  key={item.label}
-                  to={item.path}
-                  title={collapsed ? item.label : undefined}
-                  className={[
-                    "group flex items-center rounded-xl transition-all",
-                    collapsed
-                      ? "justify-center px-3 py-3"
-                      : "gap-3 px-3 py-2.5",
-                    active
-                      ? "bg-[#EAF3EE] text-[#0B5D43]"
-                      : "text-[#66756E] hover:bg-[#F4F6F2] hover:text-[#17382E]",
-                  ].join(" ")}
-                >
-                  <Icon
-                    size={18}
-                    strokeWidth={active ? 2.4 : 2}
-                    className="shrink-0"
-                  />
-
-                  {!collapsed && (
-                    <span
-                      className={[
-                        "text-sm",
-                        active ? "font-bold" : "font-medium",
-                      ].join(" ")}
-                    >
-                      {item.label}
-                    </span>
-                  )}
-
-                  {active && !collapsed && (
-                    <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#0B5D43]" />
-                  )}
-                </NavLink>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="border-t border-[#E8EBE6] p-3">
           <button
             type="button"
             onClick={handleLogout}
             title={collapsed ? "Sign out" : undefined}
-            className={[
-              "flex w-full items-center rounded-xl text-[#8A625F] transition hover:bg-[#FBF2F1] hover:text-[#8C4039]",
-              collapsed
-                ? "justify-center px-3 py-3"
-                : "gap-3 px-3 py-2.5",
-            ].join(" ")}
+            className={`sp-nav w-full ${collapsed ? "is-collapsed" : ""}`}
+            style={{ color: "var(--r)" }}
           >
-            <LogOut size={18} />
-            {!collapsed && (
-              <span className="text-sm font-medium">Sign out</span>
-            )}
+            <LogOut size={19} />
+            {!collapsed && <span>Sign out</span>}
           </button>
 
           <button
             type="button"
             onClick={() => setCollapsed((value) => !value)}
-            className="mt-2 hidden w-full items-center justify-center rounded-xl border border-[#E5E9E4] py-2.5 text-[#7D8A84] transition hover:bg-[#F5F7F3] hover:text-[#17382E] lg:flex"
+            className="sp-nav is-collapsed hidden w-full lg:flex"
+            style={{ border: "1px solid var(--line)" }}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? (
@@ -364,7 +368,7 @@ function AppShell({ children }) {
             ) : (
               <>
                 <ChevronLeft size={17} />
-                <span className="ml-2 text-xs font-semibold">Collapse</span>
+                <span className="ml-1 text-xs font-semibold">Collapse</span>
               </>
             )}
           </button>
@@ -377,28 +381,49 @@ function AppShell({ children }) {
           collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]",
         ].join(" ")}
       >
-        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#E4E8E2] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+        {/* Top bar */}
+        <header
+          className="sticky top-0 z-30 flex h-[72px] items-center justify-between px-4 backdrop-blur sm:px-6 lg:px-8"
+          style={{ background: "color-mix(in srgb, var(--surface) 92%, transparent)", borderBottom: "1px solid var(--line)" }}
+        >
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E4E8E2] text-[#607068] hover:bg-[#F4F6F2] lg:hidden"
+              className="sp-iconbtn shrink-0 lg:hidden"
               aria-label="Open navigation"
             >
               <Menu size={20} />
             </button>
 
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-bold uppercase tracking-[0.14em] text-[#98A39E]">
-                {workspaceLabel}
-              </p>
-              <p className="truncate text-sm font-semibold text-[#294A3F]">
-                {schoolName}
-              </p>
+              <p className="truncate text-base font-bold sp-display">{schoolName}</p>
+              <p className="sp-mute truncate text-xs">{workspaceLabel}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-3">
+            <div ref={themeRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setThemeOpen((open) => !open)}
+                className="sp-iconbtn"
+                aria-label="Appearance"
+                aria-expanded={themeOpen}
+              >
+                <Palette size={18} />
+              </button>
+
+              {themeOpen && (
+                <div
+                  className="absolute right-0 top-12 z-50 max-h-[80vh] w-[340px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl p-4 shadow-xl"
+                  style={{ background: "var(--surface)", border: "1px solid var(--line)" }}
+                >
+                  <ThemeSettings compact />
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -406,36 +431,41 @@ function AppShell({ children }) {
                   navigate("/student-portal/notifications");
                 }
               }}
-              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4E8E2] text-[#64736C] transition hover:bg-[#F4F6F2] hover:text-[#17382E]"
+              className="sp-iconbtn"
               aria-label="Notifications"
             >
               <Bell size={18} />
             </button>
 
-            <div className="hidden items-center gap-2.5 sm:flex">
-              <div className="text-right">
-                <p className="max-w-[160px] truncate text-xs font-bold text-[#294A3F]">
-                  {displayName}
-                </p>
-                <p className="text-[11px] text-[#8A9691]">{roleLabel}</p>
-              </div>
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B5D43] text-xs font-extrabold text-white">
-                {initials}
-              </div>
+            <div className="hidden text-right sm:block">
+              <p className="max-w-[160px] truncate text-sm font-semibold">{displayName}</p>
+              <p className="sp-mute text-xs">{roleLabel}</p>
             </div>
 
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0B5D43] text-xs font-extrabold text-white sm:hidden">
-              {initials}
-            </div>
+            <span className="sp-avatar">{initials}</span>
           </div>
         </header>
 
-        <main className="min-h-[calc(100vh-76px)] px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+        <main className="min-h-[calc(100vh-72px)] px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+// Works with or without a ThemeProvider higher up the tree. If the app root
+// doesn't have one, the shell mounts its own, saved per signed-in user.
+function AppShell(props) {
+  const existing = useContext(ThemeContext);
+  const { user } = useAuth();
+
+  if (existing) return <AppShellInner {...props} />;
+
+  return (
+    <ThemeProvider storageKey={`darasa-theme:${user?.id ?? "guest"}`}>
+      <AppShellInner {...props} />
+    </ThemeProvider>
   );
 }
 
