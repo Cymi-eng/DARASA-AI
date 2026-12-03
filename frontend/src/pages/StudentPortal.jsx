@@ -528,41 +528,56 @@ function StudentLearningStreak({ streak }) {
    AI LEARNING ASSISTANT
 ======================================================= */
 
+
 function StudentAIAssistant({ competencies, recommendations }) {
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState(null);
+  const [lastQuestion, setLastQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   async function handleAsk(event) {
     event.preventDefault();
-    if (!message.trim() || loading) return;
+
+    const question = message.trim();
+
+    if (!question || loading) return;
 
     setLoading(true);
     setError("");
+    setResponse(null);
+    setLastQuestion(question);
 
     try {
       const result = await api.post("/ai/role-assistant/", {
-        message: message.trim(),
+        message: question,
       });
+
       setResponse(result.data);
       setMessage("");
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-          "The assistant could not process your question."
+          err.response?.data?.message ||
+          "The assistant could not process your question. Please try again."
       );
     } finally {
       setLoading(false);
     }
   }
 
+  const suggestions = [
+    "What should I study today?",
+    "How can I improve?",
+    "Explain a difficult topic.",
+  ];
+
   return (
     <section className="sp-card p-5 sm:p-6">
       <CardHeader
         icon={Bot}
         title="Ask DARASA-AI"
-        description="Your study helper. Ask about any topic or what to practise next."
+        description="Ask any question about your subjects, homework, CBC topics or learning."
         action={
           <Chip tone={TONES.info}>
             <Sparkles size={12} /> AI support
@@ -570,55 +585,134 @@ function StudentAIAssistant({ competencies, recommendations }) {
         }
       />
 
-      <div className="flex flex-wrap gap-2">
-        {["What should I study today?", "How can I improve?", "Explain a difficult topic."].map(
-          (question) => (
+      <div className="mb-3">
+        <p className="sp-mute mb-2 text-xs font-semibold">
+          NEED AN IDEA? TRY ONE OF THESE:
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {suggestions.map((question) => (
             <button
               key={question}
               type="button"
-              onClick={() => setMessage(question)}
+              disabled={loading}
+              onClick={() => {
+                setMessage(question);
+                setError("");
+              }}
               className="sp-btn sp-btn-ghost"
-              style={{ padding: "7px 14px", fontSize: 13, fontWeight: 600 }}
+              style={{
+                padding: "7px 14px",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
             >
               {question}
             </button>
-          )
-        )}
+          ))}
+        </div>
       </div>
 
       {error && <Notice tone={TONES.bad}>{error}</Notice>}
 
+      {loading && (
+        <div
+          className="mt-4 flex items-center gap-3 rounded-xl p-4 text-sm"
+          style={{ background: "var(--bg)" }}
+          aria-live="polite"
+        >
+          <Loader2 size={18} className="animate-spin" />
+          DARASA-AI is thinking about your question...
+        </div>
+      )}
+
       {response && (
-        <div className="mt-4 rounded-xl p-4" style={{ background: "var(--a-soft)" }}>
+        <div
+          className="mt-4 rounded-xl p-4"
+          style={{ background: "var(--a-soft)" }}
+          aria-live="polite"
+        >
+          <p className="text-xs font-bold" style={{ color: "var(--a-ink)" }}>
+            YOUR QUESTION
+          </p>
+
+          <p className="mt-1 text-sm font-semibold">
+            {lastQuestion}
+          </p>
+
+          <div className="my-3 border-t" style={{ borderColor: "var(--line)" }} />
+
           <p className="text-sm font-bold" style={{ color: "var(--a-ink)" }}>
             DARASA-AI says
           </p>
+
           <p className="mt-2 whitespace-pre-wrap text-sm leading-7">
-            {response.response || response.message || "Your response is ready."}
+            {response.response ||
+              response.message ||
+              "Your response is ready."}
           </p>
+
+          {Array.isArray(response.sources) && response.sources.length > 0 && (
+            <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+              <p className="text-xs font-bold">Learning resources used</p>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                {response.sources.map((source, index) => (
+                  <li key={index} className="sp-mute text-xs">
+                    {typeof source === "string"
+                      ? source
+                      : source.title || source.name || "Learning resource"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
       <form onSubmit={handleAsk} className="mt-4 flex flex-col gap-3 sm:flex-row">
         <input
+          type="text"
           value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder="Type your question..."
-          aria-label="Ask a question about your learning"
+          onChange={(event) => {
+            setMessage(event.target.value);
+            setError("");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          placeholder="Ask anything... e.g. Explain fractions with examples"
+          aria-label="Type any question for DARASA-AI"
+          autoComplete="off"
+          disabled={loading}
           className="sp-input min-w-0 flex-1"
         />
-        <button disabled={loading || !message.trim()} className="sp-btn">
-          {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-          Ask
+
+        <button
+          type="submit"
+          disabled={loading || !message.trim()}
+          className="sp-btn"
+        >
+          {loading ? (
+            <Loader2 size={16} className="animate-spin" />
+          ) : (
+            <Send size={16} />
+          )}
+          {loading ? "Thinking..." : "Ask"}
         </button>
       </form>
 
       <p className="sp-mute mt-3 text-xs">
-        Using {competencies.length} assessment records and {recommendations.length} recommendations
+        You can type your own question or choose a suggestion above.
+        Using {competencies.length} assessment records and{" "}
+        {recommendations.length} recommendations.
       </p>
     </section>
   );
 }
+
 
 /* =======================================================
    ASSIGNMENTS
@@ -1676,116 +1770,6 @@ function StudentAssessments({ competencies }) {
   );
 }
 
-/* =======================================================
-   RECOMMENDATIONS
-======================================================= */
-
-/* =======================================================
-   ASSESSMENTS
-======================================================= */
-
-function StudentAssessments({ competencies }) {
-  return (
-    <div>
-      <PageHeader
-        title="My assessments"
-        description="Review your CBC assessment results, teacher feedback and areas to improve."
-      />
-
-      {!competencies.length ? (
-        <EmptyState
-          title="No assessments yet"
-          description="Your assessments and teacher feedback will appear here when your teacher records your learning progress."
-        />
-      ) : (
-        <div className="space-y-4">
-          {competencies.map((item) => (
-            <section
-              key={item.id}
-              className="sp-card p-5 sm:p-6"
-            >
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="inline-block h-2.5 w-2.5 rounded-full"
-                      style={{
-                        background:
-                          LEARNING_AREAS[item.learning_area]?.color ||
-                          "#9aa0ae",
-                      }}
-                    />
-
-                    <h3 className="font-bold">
-                      {LEARNING_AREAS[item.learning_area]?.label ||
-                        item.learning_area}
-                    </h3>
-                  </div>
-
-                  <p className="mt-2 font-semibold">
-                    {item.strand || "Competency assessment"}
-                  </p>
-
-                  {item.sub_strand && (
-                    <p className="sp-mute mt-1 text-sm">
-                      Sub-strand: {item.sub_strand}
-                    </p>
-                  )}
-
-                  <p className="sp-mute mt-2 text-xs">
-                    Assessed on {formatDate(item.assessed_on)}
-                  </p>
-                </div>
-
-                {item.mastery_level && (
-                  <Chip tone={MASTERY[item.mastery_level]?.tone}>
-                    {item.mastery_level}
-                  </Chip>
-                )}
-              </div>
-
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <div
-                  className="rounded-xl p-4"
-                  style={{
-                    background:
-                      "var(--surface-muted, rgba(128,128,128,0.08))",
-                  }}
-                >
-                  <p className="mb-2 text-sm font-bold">
-                    Teacher feedback
-                  </p>
-
-                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
-                    {item.teacher_notes?.trim() ||
-                      "Your teacher has not added feedback yet."}
-                  </p>
-                </div>
-
-                <div
-                  className="rounded-xl p-4"
-                  style={{
-                    background:
-                      "var(--surface-muted, rgba(128,128,128,0.08))",
-                  }}
-                >
-                  <p className="mb-2 text-sm font-bold">
-                    Areas to improve
-                  </p>
-
-                  <p className="sp-mute whitespace-pre-wrap text-sm leading-relaxed">
-                    {item.improvement_areas?.trim() ||
-                      "No improvement areas have been recorded yet."}
-                  </p>
-                </div>
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* =======================================================
    RECOMMENDATIONS

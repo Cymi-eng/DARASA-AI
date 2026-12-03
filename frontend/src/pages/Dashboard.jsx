@@ -17,6 +17,64 @@ import {
 
 import api from "../api";
 
+/* =========================================================
+   THEME-AWARE STYLES
+   Colours, fonts and light/dark mode all come from the CSS
+   variables that ThemeContext sets, so this page follows the
+   palette each person chooses.
+========================================================= */
+
+const DASHBOARD_CSS = `
+.sp-card{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.sp-panel{background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.sp-mute{color:var(--mute)}
+.sp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--p);color:#fff;
+  font-weight:700;font-size:14px;border-radius:12px;padding:10px 18px;transition:filter .15s}
+.sp-btn:hover{filter:brightness(.92)}
+.sp-btn:disabled{opacity:.5;cursor:not-allowed}
+.sp-btn-ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.sp-btn-ghost:hover{filter:none;border-color:var(--a);color:var(--a-ink)}
+.sp-btn-sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.sp-input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:14px;
+  background:var(--surface);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+.sp-input:focus{border-color:var(--a);box-shadow:0 0 0 3px var(--a-soft)}
+.sp-input::placeholder{color:var(--mute)}
+.sp-chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.sp-tile{display:block;padding:20px;transition:background .15s}
+.sp-tile:hover{background:var(--bg)}
+.sp-tile:hover .sp-arrow{color:var(--p-ink);transform:translateX(3px)}
+.sp-arrow{color:var(--mute);transition:transform .15s,color .15s}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+.sp-row:first-child{border-top:0}
+.sp *:focus-visible{outline:2px solid var(--a-ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sp *{transition:none!important}}
+`;
+
+const TONES = {
+  info: { bg: "var(--p-soft)", fg: "var(--p-ink)" },
+  warn: { bg: "var(--tone-warn-bg)", fg: "var(--tone-warn-fg)" },
+  bad: { bg: "var(--tone-bad-bg)", fg: "var(--tone-bad-fg)" },
+};
+
+function Chip({ tone, children }) {
+  return (
+    <span className="sp-chip" style={{ background: tone.bg, color: tone.fg }}>
+      {children}
+    </span>
+  );
+}
+
+function IconBadge({ icon: Icon, size = 40 }) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-xl"
+      style={{ background: "var(--p-soft)", color: "var(--p-ink)", width: size, height: size }}
+    >
+      <Icon size={size * 0.48} />
+    </span>
+  );
+}
+
 // NOTE: every `path` below must match a <Route path="..."> in your router
 // (and the paths used by your sidebar links).
 const statCards = [
@@ -248,109 +306,65 @@ function AdminAIAssistant({ dashboard }) {
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#DCE8E1] bg-white shadow-sm">
-      <div className="border-b border-[#E6ECE8] bg-gradient-to-r from-[#F0F8F4] to-white p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0B5D43] text-white shadow-sm">
-              <Bot size={21} />
-            </div>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-[#17382E]">
-                  Admin AI Assistant
-                </h2>
-
-                <span className="rounded-full bg-[#E7F5EC] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#176B43]">
-                  Live Insights
-                </span>
-              </div>
-
-              <p className="mt-1 max-w-2xl text-sm leading-6 text-[#68756F]">
-                Ask questions about your school's learners, teachers,
-                classrooms, CBC activity, and financial records.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex w-fit items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-[#52635D] shadow-sm ring-1 ring-[#E6ECE8]">
-            <Sparkles size={14} className="text-[#0B5D43]" />
-            School intelligence
+    <section className="sp-card p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <IconBadge icon={Bot} size={40} />
+          <div>
+            <h2 className="text-lg font-bold">Admin AI assistant</h2>
+            <p className="sp-mute max-w-xl text-sm">
+              Ask about your school's learners, teachers, classrooms, CBC activity and finances.
+            </p>
           </div>
         </div>
+        <Chip tone={TONES.info}>
+          <Sparkles size={12} /> Live insights
+        </Chip>
       </div>
 
-      <div className="p-6">
-        <div className="flex flex-wrap gap-2">
-          {suggestedQuestions.map((question) => (
-            <button
-              key={question}
-              type="button"
-              onClick={() => askAI(question)}
-              className="rounded-full border border-[#DCE8E1] bg-[#FBFCF9] px-3 py-2 text-xs font-semibold text-[#405650] transition hover:border-[#0B5D43] hover:bg-[#EAF3EE] hover:text-[#0B5D43]"
-            >
-              {question}
-            </button>
-          ))}
-        </div>
-
-        <form
-          onSubmit={handleSubmit}
-          className="mt-4 flex flex-col gap-2 sm:flex-row"
-        >
-          <input
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            placeholder="Ask about your school data..."
-            className="w-full flex-1 rounded-xl border border-[#DDE4DF] bg-[#FBFCF9] px-4 py-3 text-sm text-[#17382E] outline-none transition placeholder:text-[#9AA59F] focus:border-[#0B5D43] focus:ring-2 focus:ring-[#0B5D43]/10"
-          />
-
+      <div className="flex flex-wrap gap-2">
+        {suggestedQuestions.map((question) => (
           <button
-            type="submit"
-            disabled={!message.trim()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084B36] disabled:cursor-not-allowed disabled:opacity-50"
+            key={question}
+            type="button"
+            onClick={() => askAI(question)}
+            className="sp-btn sp-btn-ghost sp-btn-sm"
           >
-            <Send size={16} />
-            Ask AI
+            {question}
           </button>
-        </form>
-
-        {response && (
-          <div className="mt-5 rounded-2xl border border-[#DCE8E1] bg-[#F8FBF9] p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAF3EE] text-[#0B5D43]">
-                <Bot size={17} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#8A9691]">
-                  Your question
-                </p>
-
-                <p className="mt-1 text-sm font-semibold text-[#405650]">
-                  {response.question}
-                </p>
-
-                <div className="mt-4">
-                  <p className="text-sm font-bold text-[#17382E]">
-                    {response.title}
-                  </p>
-
-                  <p className="mt-2 text-sm leading-6 text-[#68756F]">
-                    {response.body}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <p className="mt-4 text-[11px] text-[#8A9691]">
-          <span className="font-semibold text-[#52635D]">Data source:</span>{" "}
-          Current dashboard records returned by Darasa-AI.
-        </p>
+        ))}
       </div>
+
+      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <input
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="Ask about your school data..."
+          aria-label="Ask about your school data"
+          className="sp-input min-w-0 flex-1"
+        />
+
+        <button type="submit" disabled={!message.trim()} className="sp-btn">
+          <Send size={16} />
+          Ask AI
+        </button>
+      </form>
+
+      {response && (
+        <div className="mt-4 rounded-xl p-4" style={{ background: "var(--a-soft)" }}>
+          <p className="sp-mute text-xs font-semibold">Your question</p>
+          <p className="mt-0.5 text-sm font-semibold">{response.question}</p>
+          <p className="mt-4 text-sm font-bold" style={{ color: "var(--a-ink)" }}>
+            {response.title}
+          </p>
+          <p className="mt-1 text-sm leading-7">{response.body}</p>
+        </div>
+      )}
+
+      <p className="sp-mute mt-4 text-xs">
+        <span className="font-semibold">Data source:</span> current dashboard records returned by
+        Darasa-AI.
+      </p>
     </section>
   );
 }
@@ -402,31 +416,38 @@ function Dashboard() {
     : 0;
 
   return (
-    <div className="space-y-8">
-      {/* Page heading */}
-      <section>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#0B5D43]">
-              School Overview
-            </p>
+    <div className="space-y-6">
+      <style>{DASHBOARD_CSS}</style>
 
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#17382E] sm:text-4xl">
+      {/* Hero */}
+      <section
+        className="relative overflow-hidden rounded-3xl p-6 text-white sm:p-8"
+        style={{ background: "var(--p)" }}
+      >
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full"
+          style={{ background: "rgba(255,255,255,.12)" }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 right-28 h-56 w-56 rounded-full"
+          style={{ background: "rgba(255,255,255,.08)" }}
+        />
+
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-sm font-semibold text-white/85">School overview</p>
+            <h1 className="mt-3 text-3xl font-extrabold leading-tight sm:text-4xl" style={{ color: "#fff" }}>
               Dashboard
             </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#65736E] sm:text-base">
-              Monitor learners, teaching activity, CBC assessments and school
-              operations from one place.
+            <p className="mt-3 max-w-xl text-base text-white/90">
+              Monitor learners, teaching activity, CBC assessments and school operations from one
+              place.
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E1E4DE] bg-white px-4 py-3 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#8A9691]">
-              Total records
-            </p>
-
-            <p className="mt-1 text-2xl font-bold text-[#0B5D43]">
+          <div className="rounded-2xl px-5 py-4" style={{ background: "rgba(255,255,255,.18)" }}>
+            <p className="text-sm text-white/85">Total records</p>
+            <p className="sp-display text-3xl font-extrabold">
               {loading ? "—" : totalRecords.toLocaleString()}
             </p>
           </div>
@@ -435,9 +456,9 @@ function Dashboard() {
 
       {/* Loading */}
       {loading && (
-        <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-[#E1E4DE] bg-white shadow-sm">
-          <div className="flex items-center gap-3 text-sm font-medium text-[#65736E]">
-            <Loader2 className="animate-spin text-[#0B5D43]" size={20} />
+        <div className="sp-card flex min-h-[240px] items-center justify-center">
+          <div className="sp-mute flex items-center gap-3 text-sm font-medium">
+            <Loader2 className="animate-spin" size={20} style={{ color: "var(--p)" }} />
             Loading school data...
           </div>
         </div>
@@ -447,14 +468,14 @@ function Dashboard() {
       {!loading && error && (
         <div
           role="alert"
-          className="flex items-start gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700"
+          className="flex items-start gap-4 rounded-2xl p-5"
+          style={{ background: TONES.bad.bg, color: TONES.bad.fg }}
         >
           <AlertCircle className="mt-0.5 shrink-0" size={21} />
 
           <div>
             <p className="font-semibold">Dashboard data could not be loaded</p>
-
-            <p className="mt-1 text-sm leading-6 text-red-600">{error}</p>
+            <p className="mt-1 text-sm leading-6">{error}</p>
           </div>
         </div>
       )}
@@ -462,9 +483,9 @@ function Dashboard() {
       {/* Dashboard content */}
       {!loading && !error && dashboard && (
         <>
-          {/* Statistics */}
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {statCards.map((card) => {
+          {/* Statistics: one strip, each cell links to its area */}
+          <section className="sp-card grid overflow-hidden sm:grid-cols-2 xl:grid-cols-5">
+            {statCards.map((card, index) => {
               const Icon = card.icon;
               const value = dashboard[card.key] ?? 0;
 
@@ -472,159 +493,107 @@ function Dashboard() {
                 <Link
                   key={card.key}
                   to={card.path}
-                  className="group block rounded-2xl border border-[#E1E4DE] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[#C9DCD2] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D43]/40"
+                  className="sp-tile"
+                  style={{ borderTop: index > 0 ? "1px solid var(--line)" : "0" }}
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
-                      <Icon size={21} />
-                    </div>
-
-                    <ArrowRight
-                      size={17}
-                      className="text-[#C1CAC5] transition group-hover:translate-x-1 group-hover:text-[#0B5D43]"
-                    />
+                  <div className="flex items-start justify-between gap-3">
+                    <IconBadge icon={Icon} size={40} />
+                    <ArrowRight size={17} className="sp-arrow" />
                   </div>
 
-                  <p className="mt-5 text-sm font-medium text-[#65736E]">
-                    {card.label}
-                  </p>
-
-                  <p className="mt-1 text-3xl font-bold tracking-tight text-[#17382E]">
+                  <p className="sp-display mt-4 text-3xl font-extrabold">
                     {Number(value).toLocaleString()}
                   </p>
-
-                  <p className="mt-2 text-xs text-[#9AA49F]">
-                    {card.description}
-                  </p>
+                  <p className="mt-0.5 text-sm font-semibold">{card.label}</p>
+                  <p className="sp-mute text-xs">{card.description}</p>
                 </Link>
               );
             })}
           </section>
 
-          {/* Admin AI Assistant */}
-          <AdminAIAssistant dashboard={dashboard} />
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+            {/* Main column */}
+            <div className="min-w-0 space-y-6">
+              <AdminAIAssistant dashboard={dashboard} />
 
-          {/* Management overview */}
-          <section className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
-            <div className="rounded-2xl border border-[#E1E4DE] bg-white p-6 shadow-sm">
-              <div className="flex items-start justify-between gap-4">
+              <section className="sp-card p-5 sm:p-6">
+                <div className="mb-5 flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-bold">Education management overview</h2>
+                    <p className="sp-mute text-sm">Your current school data at a glance.</p>
+                  </div>
+                  <IconBadge icon={BarChart3} size={40} />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sp-panel p-5">
+                    <p className="sp-mute text-sm font-medium">Learner population</p>
+                    <p className="sp-display mt-2 text-4xl font-extrabold">
+                      {Number(dashboard.students ?? 0).toLocaleString()}
+                    </p>
+                    <p className="sp-mute mt-2 text-xs">Students currently recorded in Darasa-AI</p>
+                  </div>
+
+                  <div className="sp-panel p-5">
+                    <p className="sp-mute text-sm font-medium">Assessment activity</p>
+                    <p className="sp-display mt-2 text-4xl font-extrabold">
+                      {Number(dashboard.assessments ?? 0).toLocaleString()}
+                    </p>
+                    <p className="sp-mute mt-2 text-xs">Competency assessment records</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            {/* Side column */}
+            <aside className="min-w-0 space-y-6">
+              <section className="sp-card p-5">
+                <div className="mb-2">
+                  <h2 className="text-base font-bold">Quick access</h2>
+                  <p className="sp-mute text-xs">Common school administration areas.</p>
+                </div>
+
                 <div>
-                  <h2 className="text-lg font-bold text-[#17382E]">
-                    Education Management Overview
-                  </h2>
+                  {quickAccess.map((item) => {
+                    const Icon = item.icon;
 
-                  <p className="mt-1 text-sm text-[#65736E]">
-                    Your current school data at a glance.
-                  </p>
+                    return (
+                      <Link key={item.path} to={item.path} className="sp-row group">
+                        <span className="flex min-w-0 items-center gap-3">
+                          <IconBadge icon={Icon} size={36} />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold">{item.label}</span>
+                            <span className="sp-mute block text-xs">{item.description}</span>
+                          </span>
+                        </span>
+                        <ArrowRight size={16} className="sp-arrow shrink-0" />
+                      </Link>
+                    );
+                  })}
                 </div>
+              </section>
 
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
-                  <BarChart3 size={20} />
-                </div>
-              </div>
+              <section className="rounded-2xl p-5" style={{ background: "var(--a-soft)" }}>
+                <IconBadge icon={BookOpenCheck} size={40} />
 
-              <div className="mt-8 grid gap-5 sm:grid-cols-2">
-                <div className="rounded-xl bg-[#F8F7F2] p-5">
-                  <p className="text-sm font-medium text-[#65736E]">
-                    Learner population
-                  </p>
+                <h2 className="mt-4 text-base font-bold">CBC intelligence</h2>
+                <p className="sp-mute mt-1 text-sm leading-6">
+                  Darasa-AI turns continuous competency assessments into actionable learning
+                  insights for teachers and school administrators.
+                </p>
 
-                  <p className="mt-2 text-3xl font-bold text-[#17382E]">
-                    {Number(dashboard.students ?? 0).toLocaleString()}
-                  </p>
-
-                  <p className="mt-2 text-xs text-[#8A9691]">
-                    Students currently recorded in Darasa-AI
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-[#F8F7F2] p-5">
-                  <p className="text-sm font-medium text-[#65736E]">
-                    Assessment activity
-                  </p>
-
-                  <p className="mt-2 text-3xl font-bold text-[#17382E]">
+                <div
+                  className="mt-5 rounded-xl p-4"
+                  style={{ background: TONES.warn.bg, color: TONES.warn.fg }}
+                >
+                  <p className="text-sm font-semibold">Current assessments</p>
+                  <p className="sp-display mt-1 text-3xl font-extrabold">
                     {Number(dashboard.assessments ?? 0).toLocaleString()}
                   </p>
-
-                  <p className="mt-2 text-xs text-[#8A9691]">
-                    Competency assessment records
-                  </p>
                 </div>
-              </div>
-            </div>
-
-            {/* CBC intelligence */}
-            <div className="rounded-2xl border border-[#D9E7DF] bg-[#F3F8F5] p-6 shadow-sm">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B5D43] text-white">
-                <BookOpenCheck size={21} />
-              </div>
-
-              <h2 className="mt-5 text-lg font-bold text-[#0B4D39]">
-                CBC Intelligence
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-[#5E6C67]">
-                Darasa-AI turns continuous competency assessments into
-                actionable learning insights for teachers and school
-                administrators.
-              </p>
-
-              <div className="mt-6 rounded-xl border border-[#E7D79C] bg-[#FFF9E7] p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#94720D]">
-                  Current assessments
-                </p>
-
-                <p className="mt-1 text-2xl font-bold text-[#5C4808]">
-                  {Number(dashboard.assessments ?? 0).toLocaleString()}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Quick access */}
-          <section>
-            <div className="mb-4">
-              <h2 className="text-lg font-bold text-[#17382E]">Quick Access</h2>
-
-              <p className="mt-1 text-sm text-[#65736E]">
-                Common school administration areas.
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {quickAccess.map((item) => {
-                const Icon = item.icon;
-
-                return (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    className="group block rounded-2xl border border-[#E1E4DE] bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#BFD7CB] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D43]/40"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F1F3EE] text-[#0B5D43] transition group-hover:bg-[#EAF3EE]">
-                        <Icon size={19} />
-                      </div>
-
-                      <ArrowRight
-                        size={17}
-                        className="text-[#C1CAC5] transition group-hover:translate-x-1 group-hover:text-[#0B5D43]"
-                      />
-                    </div>
-
-                    <p className="mt-4 text-sm font-bold text-[#17382E]">
-                      {item.label}
-                    </p>
-
-                    <p className="mt-1 text-xs leading-5 text-[#65736E]">
-                      {item.description}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
+              </section>
+            </aside>
+          </div>
         </>
       )}
     </div>
