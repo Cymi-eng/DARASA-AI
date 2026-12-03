@@ -1,16 +1,11 @@
-import React from "react";
+
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+
 import api from "../api";
 import { DATA_CHANGED_EVENT } from "../api";
 import { SYSTEM_CONFIG } from "./systemConfig";
 
-/**
- * Centralized API data hook.
- *
- * Usage:
- * const { data, isLoading, error, refetch } =
- *   useSystemQuery(["students"], "/students/");
- */
 export default function useSystemQuery(
   queryKey,
   endpoint,
@@ -42,34 +37,39 @@ export default function useSystemQuery(
     enabled,
     staleTime,
 
-    refetchInterval:
-      refetchInterval ?? false,
-
+    refetchInterval: refetchInterval ?? false,
     refetchIntervalInBackground: false,
 
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
+
+    // Identifies queries managed by the DARASA synchronization engine.
+    meta: {
+      systemSync: true,
+    },
   });
+
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey,
+    });
 
   return {
     ...query,
-
-    refresh: () =>
-      queryClient.invalidateQueries({
-        queryKey,
-      }),
+    refresh,
   };
 }
 
-/**
- * Subscribe to global successful API changes.
- */
 export function useSystemInvalidation(queryKeys = []) {
   const queryClient = useQueryClient();
 
-  React.useEffect(() => {
+  const queryKeysSignature = JSON.stringify(queryKeys);
+
+  useEffect(() => {
     const handleChange = () => {
-      queryKeys.forEach((queryKey) => {
+      const keys = JSON.parse(queryKeysSignature);
+
+      keys.forEach((queryKey) => {
         queryClient.invalidateQueries({
           queryKey,
         });
@@ -87,5 +87,5 @@ export function useSystemInvalidation(queryKeys = []) {
         handleChange
       );
     };
-  }, [queryClient, queryKeys]);
+  }, [queryClient, queryKeysSignature]);
 }

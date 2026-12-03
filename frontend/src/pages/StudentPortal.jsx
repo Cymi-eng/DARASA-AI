@@ -20,7 +20,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import api from "../api";
+import api, { DATA_CHANGED_EVENT } from "../api";
 
 const SCHOOL_NAME = "ADELAIDE GROUP OF SCHOOLS";
 
@@ -2196,9 +2196,11 @@ function StudentPortal({ section = "overview" }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadWorkspace = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadWorkspace = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
 
     try {
       const studentResponse = await api.get("/students/me/");
@@ -2319,18 +2321,84 @@ function StudentPortal({ section = "overview" }) {
     } catch (err) {
       console.error("Student workspace error:", err);
 
-      setError(
-        err.response?.data?.detail ||
-          err.message ||
-          "We could not load your workspace."
-      );
+      if (!silent) {
+        setError(
+          err.response?.data?.detail ||
+            err.message ||
+            "We could not load your workspace."
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadWorkspace();
+  }, [loadWorkspace]);
+
+  // Refresh workspace data after successful API changes, reconnects,
+  // and when the student returns to the browser tab.
+  useEffect(() => {
+    let syncTimer = null;
+    let refreshInProgress = false;
+
+    const scheduleRefresh = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        !navigator.onLine
+      ) {
+        return;
+      }
+
+      if (syncTimer) {
+        window.clearTimeout(syncTimer);
+      }
+
+      syncTimer = window.setTimeout(async () => {
+        syncTimer = null;
+
+        if (refreshInProgress) {
+          return;
+        }
+
+        refreshInProgress = true;
+
+        try {
+          await loadWorkspace({ silent: true });
+        } finally {
+          refreshInProgress = false;
+        }
+      }, 500);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        scheduleRefresh();
+      }
+    };
+
+    window.addEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener("online", scheduleRefresh);
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    return () => {
+      window.removeEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener("online", scheduleRefresh);
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+
+      if (syncTimer) {
+        window.clearTimeout(syncTimer);
+      }
+    };
   }, [loadWorkspace]);
 
   if (loading) {

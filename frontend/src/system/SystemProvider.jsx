@@ -10,10 +10,23 @@ function SystemSyncManager() {
   useSystemSync();
 
   useEffect(() => {
+    let syncTimer = null;
+
     const handleDataChanged = () => {
-      queryClient.invalidateQueries({
-        refetchType: "active",
-      });
+      // Combine closely spaced updates into one synchronization cycle.
+      if (syncTimer) {
+        window.clearTimeout(syncTimer);
+      }
+
+      syncTimer = window.setTimeout(() => {
+        queryClient.invalidateQueries({
+          predicate: (query) =>
+            query.meta?.systemSync === true,
+          refetchType: "active",
+        });
+
+        syncTimer = null;
+      }, 300);
     };
 
     window.addEventListener(
@@ -26,6 +39,10 @@ function SystemSyncManager() {
         DATA_CHANGED_EVENT,
         handleDataChanged
       );
+
+      if (syncTimer) {
+        window.clearTimeout(syncTimer);
+      }
     };
   }, []);
 

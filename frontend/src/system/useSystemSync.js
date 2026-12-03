@@ -1,6 +1,7 @@
 
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+
 import { SYSTEM_CONFIG } from "./systemConfig";
 
 export default function useSystemSync() {
@@ -15,16 +16,17 @@ export default function useSystemSync() {
         return;
       }
 
-      // Only refetch active queries whose cached data is stale.
       queryClient.refetchQueries({
         type: "active",
         stale: true,
+        predicate: (query) =>
+          query.meta?.systemSync === true,
       });
     };
 
     const interval = window.setInterval(
       synchronize,
-      SYSTEM_CONFIG.syncInterval,
+      SYSTEM_CONFIG.syncInterval
     );
 
     const handleOnline = () => {
