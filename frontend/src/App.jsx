@@ -1,3 +1,4 @@
+
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
@@ -305,6 +306,12 @@ function App() {
           <Route
             path="/student-portal/notifications"
             element={<StudentRoute section="notifications" />}
+          />
+
+          {/* CLASS NOTES */}
+          <Route
+            path="/student-portal/notes"
+            element={<StudentRoute section="notes" />}
           />
 
           <Route

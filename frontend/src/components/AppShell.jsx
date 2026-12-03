@@ -1,3 +1,4 @@
+
 import {
   BarChart3,
   Bell,
@@ -24,7 +25,7 @@ import { ThemeContext, ThemeProvider } from "../context/ThemeContext.jsx";
 import ThemeSettings from "./ThemeSettings.jsx";
 
 /* =======================================================
-   NAVIGATION (unchanged)
+   NAVIGATION
 ======================================================= */
 
 const ADMIN_NAVIGATION = [
@@ -43,6 +44,7 @@ const STUDENT_NAVIGATION = [
   { label: "My Assessments", path: "/student-portal/assessments", icon: BookOpenCheck },
   { label: "Assignments", path: "/student-portal/assignments", icon: ClipboardList },
   { label: "Recommendations", path: "/student-portal/recommendations", icon: BarChart3 },
+  { label: "Class Notes", path: "/student-portal/notes", icon: BookOpenCheck },
   { label: "Fees", path: "/student-portal/fees", icon: Wallet },
   { label: "Notifications", path: "/student-portal/notifications", icon: Bell },
   { label: "Settings", path: "/student-portal/settings", icon: Settings },
@@ -57,7 +59,9 @@ const TEACHER_NAVIGATION = [
   { label: "Settings", path: "/teacher-portal/settings", icon: Settings },
 ];
 
-const BURSAR_NAVIGATION = [{ label: "Finance", path: "/finance", icon: Wallet }];
+const BURSAR_NAVIGATION = [
+  { label: "Finance", path: "/finance", icon: Wallet },
+];
 
 function getNavigationForRole(role) {
   switch (role) {
@@ -138,9 +142,11 @@ function getInitials(user) {
   if (!name || name === "User") return "DS";
 
   const parts = name.trim().split(/\s+/);
+
   if (parts.length >= 2) {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }
+
   return parts[0].slice(0, 2).toUpperCase();
 }
 
@@ -149,8 +155,6 @@ function getSchoolName(user) {
   return user.school_name || user.school?.name || "Darasa-AI";
 }
 
-// Exact match for a section's home page, prefix match for deeper pages
-// (e.g. /classrooms/12 keeps "Classrooms" highlighted).
 const EXACT_ONLY = ["/student-portal", "/teacher-portal"];
 
 function isActivePath(path, currentPath) {
@@ -160,32 +164,82 @@ function isActivePath(path, currentPath) {
 }
 
 /* =======================================================
-   DESIGN TOKENS (shared with the student portal)
+   DESIGN TOKENS
 ======================================================= */
 
 const CSS = `
 .sp{
   font-family:var(--font-body);
-  color:var(--ink); line-height:1.55;
+  color:var(--ink);
+  line-height:1.55;
 }
 .sp h1,.sp h2,.sp h3,.sp .sp-display{
   font-family:var(--font-display);
-  letter-spacing:-0.02em; color:var(--ink);
+  letter-spacing:-0.02em;
+  color:var(--ink);
 }
 .sp-surface{background:var(--surface)}
-.sp *:focus-visible{outline:2px solid var(--a-ink);outline-offset:2px}
+.sp *:focus-visible{
+  outline:2px solid var(--a-ink);
+  outline-offset:2px
+}
 .sp-mute{color:var(--mute)}
-.sp-nav{display:flex;align-items:center;gap:12px;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:500;
-  color:var(--mute);transition:background .15s,color .15s}
-.sp-nav:hover{background:var(--bg);color:var(--ink)}
-.sp-nav[aria-current="page"]{background:var(--p-soft);color:var(--p-ink);font-weight:700}
-.sp-nav.is-collapsed{justify-content:center;padding:12px}
-.sp-iconbtn{display:flex;height:40px;width:40px;align-items:center;justify-content:center;border-radius:12px;
-  border:1px solid var(--line);background:var(--surface);color:var(--mute);transition:color .15s,border-color .15s}
-.sp-iconbtn:hover{color:var(--a-ink);border-color:var(--a)}
-.sp-avatar{display:flex;height:40px;width:40px;flex-shrink:0;align-items:center;justify-content:center;border-radius:999px;
-  background:var(--p);color:#fff;font-size:13px;font-weight:700}
-@media (prefers-reduced-motion:reduce){.sp *{transition:none!important}}
+.sp-nav{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  border-radius:12px;
+  padding:10px 12px;
+  font-size:14px;
+  font-weight:500;
+  color:var(--mute);
+  transition:background .15s,color .15s
+}
+.sp-nav:hover{
+  background:var(--bg);
+  color:var(--ink)
+}
+.sp-nav[aria-current="page"]{
+  background:var(--p-soft);
+  color:var(--p-ink);
+  font-weight:700
+}
+.sp-nav.is-collapsed{
+  justify-content:center;
+  padding:12px
+}
+.sp-iconbtn{
+  display:flex;
+  height:40px;
+  width:40px;
+  align-items:center;
+  justify-content:center;
+  border-radius:12px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  color:var(--mute);
+  transition:color .15s,border-color .15s
+}
+.sp-iconbtn:hover{
+  color:var(--a-ink);
+  border-color:var(--a)
+}
+.sp-avatar{
+  display:flex;
+  height:40px;
+  width:40px;
+  flex-shrink:0;
+  align-items:center;
+  justify-content:center;
+  border-radius:999px;
+  background:var(--p);
+  color:#fff;
+  font-size:13px;
+  font-weight:700
+}
+@media (prefers-reduced-motion:reduce){
+  .sp *{transition:none!important}
+}
 `;
 
 /* =======================================================
@@ -205,7 +259,10 @@ function AppShellInner({ children }) {
 
   const role = user?.role || "ADMIN";
 
-  const navigation = useMemo(() => getNavigationForRole(role), [role]);
+  const navigation = useMemo(
+    () => getNavigationForRole(role),
+    [role]
+  );
 
   const roleLabel = getRoleLabel(role);
   const workspaceLabel = getRoleWorkspace(role);
@@ -221,11 +278,12 @@ function AppShellInner({ children }) {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") setSidebarOpen(false);
     };
+
     window.addEventListener("keydown", handleKeyDown);
+
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Close the appearance panel on outside click or Escape.
   useEffect(() => {
     if (!themeOpen) return undefined;
 
@@ -234,12 +292,14 @@ function AppShellInner({ children }) {
         setThemeOpen(false);
       }
     };
+
     const handleKeyDown = (event) => {
       if (event.key === "Escape") setThemeOpen(false);
     };
 
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
@@ -274,7 +334,10 @@ function AppShellInner({ children }) {
           collapsed ? "w-[76px]" : "w-[264px]",
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         ].join(" ")}
-        style={{ background: "var(--surface)", borderRight: "1px solid var(--line)" }}
+        style={{
+          background: "var(--surface)",
+          borderRight: "1px solid var(--line)",
+        }}
       >
         {/* Brand */}
         <div
@@ -297,7 +360,9 @@ function AppShellInner({ children }) {
             </span>
 
             {!collapsed && (
-              <span className="sp-display text-xl font-extrabold">Darasa-AI</span>
+              <span className="sp-display text-xl font-extrabold">
+                Darasa-AI
+              </span>
             )}
           </button>
 
@@ -312,7 +377,10 @@ function AppShellInner({ children }) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+        <nav
+          className="flex-1 space-y-1 overflow-y-auto px-3 py-3"
+          aria-label="Main navigation"
+        >
           {navigation.map((item) => {
             const Icon = item.icon;
             const active = isActivePath(item.path, location.pathname);
@@ -326,18 +394,30 @@ function AppShellInner({ children }) {
                 aria-current={active ? "page" : undefined}
                 className={`sp-nav ${collapsed ? "is-collapsed" : ""}`}
               >
-                <Icon size={19} strokeWidth={active ? 2.4 : 2} className="shrink-0" />
+                <Icon
+                  size={19}
+                  strokeWidth={active ? 2.4 : 2}
+                  className="shrink-0"
+                />
+
                 {!collapsed && <span>{item.label}</span>}
               </NavLink>
             );
           })}
         </nav>
 
-        {/* Footer: account + actions */}
-        <div className="shrink-0 space-y-2 p-3" style={{ borderTop: "1px solid var(--line)" }}>
+        {/* Footer */}
+        <div
+          className="shrink-0 space-y-2 p-3"
+          style={{ borderTop: "1px solid var(--line)" }}
+        >
           {!collapsed && (
-            <div className="flex items-center gap-3 rounded-xl p-2.5" style={{ background: "var(--bg)" }}>
+            <div
+              className="flex items-center gap-3 rounded-xl p-2.5"
+              style={{ background: "var(--bg)" }}
+            >
               <span className="sp-avatar">{initials}</span>
+
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{displayName}</p>
                 <p className="sp-mute truncate text-xs">{roleLabel}</p>
@@ -384,7 +464,10 @@ function AppShellInner({ children }) {
         {/* Top bar */}
         <header
           className="sticky top-0 z-30 flex h-[72px] items-center justify-between px-4 backdrop-blur sm:px-6 lg:px-8"
-          style={{ background: "color-mix(in srgb, var(--surface) 92%, transparent)", borderBottom: "1px solid var(--line)" }}
+          style={{
+            background: "color-mix(in srgb, var(--surface) 92%, transparent)",
+            borderBottom: "1px solid var(--line)",
+          }}
         >
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -397,7 +480,9 @@ function AppShellInner({ children }) {
             </button>
 
             <div className="min-w-0">
-              <p className="truncate text-base font-bold sp-display">{schoolName}</p>
+              <p className="truncate text-base font-bold sp-display">
+                {schoolName}
+              </p>
               <p className="sp-mute truncate text-xs">{workspaceLabel}</p>
             </div>
           </div>
@@ -417,7 +502,10 @@ function AppShellInner({ children }) {
               {themeOpen && (
                 <div
                   className="absolute right-0 top-12 z-50 max-h-[80vh] w-[340px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl p-4 shadow-xl"
-                  style={{ background: "var(--surface)", border: "1px solid var(--line)" }}
+                  style={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--line)",
+                  }}
                 >
                   <ThemeSettings compact />
                 </div>
@@ -438,7 +526,9 @@ function AppShellInner({ children }) {
             </button>
 
             <div className="hidden text-right sm:block">
-              <p className="max-w-[160px] truncate text-sm font-semibold">{displayName}</p>
+              <p className="max-w-[160px] truncate text-sm font-semibold">
+                {displayName}
+              </p>
               <p className="sp-mute text-xs">{roleLabel}</p>
             </div>
 
@@ -454,8 +544,6 @@ function AppShellInner({ children }) {
   );
 }
 
-// Works with or without a ThemeProvider higher up the tree. If the app root
-// doesn't have one, the shell mounts its own, saved per signed-in user.
 function AppShell(props) {
   const existing = useContext(ThemeContext);
   const { user } = useAuth();
