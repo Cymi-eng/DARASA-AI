@@ -1,4 +1,7 @@
 
+import logging
+import re
+
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -11,18 +14,16 @@ from ..services.rag import (
     generate_rag_answer,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class RoleAIAssistantView(APIView):
     """
     DARASA-AI assistant powered by CBC RAG and competency analysis.
 
-    Students:
-    - Must have approved enrollment and an assigned classroom.
-    - Receive learning material relevant to their grade.
-
-    Teachers:
-    - Receive teaching resources grounded in CBC documents.
-    - Learner analytics remain restricted to their assigned classrooms.
+    Supports PP1, PP2 and Grades 1–6.
+    Uses curriculum documents when available and general AI knowledge
+    when matching documents are unavailable.
     """
 
     permission_classes = [IsAuthenticated]
@@ -88,31 +89,67 @@ class RoleAIAssistantView(APIView):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    def get_requested_grade(self, message, default_grade=None):
+        """Detect an explicitly requested grade, otherwise use student grade."""
+
+        match = re.search(
+            r"\b(?:grade|g)\s*([1-6])\b",
+            message,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return f"G{match.group(1)}"
+
+        if re.search(r"\bPP1\b", message, re.IGNORECASE):
+            return "PP1"
+
+        if re.search(r"\bPP2\b", message, re.IGNORECASE):
+            return "PP2"
+
+        return default_grade
+
     def get_rag_answer(self, message, school_id, role, grade=None):
         """
-        Retrieve relevant CBC resources and generate a grounded answer.
+        Generate an answer using relevant curriculum documents when available.
 
-        Returns:
-            answer, sources, rag_used
+        General AI knowledge remains available even when no documents match.
         """
+
+        requested_grade = self.get_requested_grade(
+            message,
+            default_grade=grade,
+        )
 
         results = retrieve_knowledge(
             question=message,
             school_id=school_id,
-            grade=grade,
+            grade=requested_grade,
             limit=5,
         )
 
-        if not results:
-            return None, [], False
-
-        retrieval_context = build_retrieval_context(results)
+        if results:
+            retrieval_context = build_retrieval_context(results)
+        else:
+            retrieval_context = (
+                "No matching curriculum documents were found. "
+                "Answer using your general educational knowledge. "
+                "You are DARASA-AI, a Kenyan CBC educational assistant "
+                "supporting PP1, PP2 and Grades 1 through 6. "
+                "Adapt your vocabulary, difficulty and examples to the "
+                "learner's grade. If the learner explicitly requests "
+                "another grade, use that requested grade. "
+                "Explain concepts clearly, provide practical examples "
+                "and include short practice questions when appropriate. "
+                "Do not claim to have consulted curriculum documents "
+                "when none were retrieved."
+            )
 
         answer = generate_rag_answer(
             question=message,
             context=retrieval_context,
             user_role=role,
-            grade=grade,
+            grade=requested_grade,
         )
 
         sources = []
@@ -124,12 +161,11 @@ class RoleAIAssistantView(APIView):
                 "title": document.title,
                 "topic": document.topic or "General",
                 "grade": document.grade,
-                "learning_area": (
-                    document.get_learning_area_display()
-                ),
+                "learning_area": document.get_learning_area_display(),
                 "relevance": round(result["score"], 4),
             })
 
+        # True means AI generation was attempted, including without documents.
         return answer, sources, True
 
     def student_response(self, message, student):
@@ -278,10 +314,9 @@ class RoleAIAssistantView(APIView):
 
             else:
                 answer = (
-                    f"Hello {name}! I can help you plan revision, understand "
-                    "your competency results, and choose what to practise next. "
-                    "Try asking: 'What should I study?', "
-                    "'Where can I improve?', or 'What are my strengths?'"
+                    f"Hello {name}! I'm your DARASA-AI learning assistant. "
+                    "Ask me to explain any topic, give examples, create "
+                    "practice questions or help you revise."
                 )
 
         rag_used = False
@@ -299,7 +334,7 @@ class RoleAIAssistantView(APIView):
                 answer = rag_answer
 
         except Exception:
-            # Preserve the existing assistant if RAG is unavailable.
+            logger.exception("Student RAG assistant failed")
             rag_used = False
             sources = []
 
@@ -423,9 +458,8 @@ class RoleAIAssistantView(APIView):
             answer = (
                 "Hello! I'm your DARASA-AI teaching assistant. I can help "
                 "with CBC lesson planning, classroom overviews, competency "
-                "results, and intervention ideas. Try asking: "
-                "'Which learners need support?' or "
-                "'Help me plan my next lesson.'"
+                "results, and intervention ideas. Ask me any teaching "
+                "question or request a lesson activity."
             )
 
         rag_used = False
@@ -442,7 +476,7 @@ class RoleAIAssistantView(APIView):
                 answer = rag_answer
 
         except Exception:
-            # Preserve existing teacher analytics if RAG is unavailable.
+            logger.exception("Teacher RAG assistant failed")
             rag_used = False
             sources = []
 
