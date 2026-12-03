@@ -1,11 +1,13 @@
-
 from django.db.models import Q
 from django.utils import timezone
 
 from rest_framework import viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
+from rest_framework.response import Response
 
+from ..inapp_notifications import approved_students, notify_students
 from ..models import Notification, Student, Teacher
 from ..permissions import (
     IsAdminOrTeacher,
@@ -267,3 +269,69 @@ class NotificationViewSet(SchoolScopedViewSet):
             )
 
         serializer.save(school=school)
+
+    @action(detail=False, methods=["post"], url_path="announce")
+    def announce(self, request):
+        """POST /notifications/announce/
+
+        Body: {"subject": "...", "message": "...", "classroom": <id, optional>}
+
+        - School admins: the whole school, or one classroom.
+        - Teachers: only one of their own classrooms.
+
+        Creates one in-app notification per approved student, so it shows
+        up on each student's Notifications page.
+        """
+        role = self._get_role()
+
+        if role not in {"ADMIN", "TEACHER", "SUPERUSER"}:
+            raise PermissionDenied(
+                "Your account cannot publish announcements."
+            )
+
+        school = self.get_school()
+
+        if school is None:
+            raise PermissionDenied(
+                "A school must be associated with this announcement."
+            )
+
+        subject = (request.data.get("subject") or "").strip()
+        message = (request.data.get("message") or "").strip()
+
+        if not subject or not message:
+            return Response(
+                {"detail": "Subject and message are required."},
+                status=400,
+            )
+
+        classroom_id = request.data.get("classroom") or None
+
+        if classroom_id is not None:
+            try:
+                classroom_id = int(classroom_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid classroom."},
+                    status=400,
+                )
+
+        if role == "TEACHER":
+            if classroom_id is None:
+                raise PermissionDenied(
+                    "Teachers must choose one of their classrooms."
+                )
+
+            if classroom_id not in self._get_teacher_classroom_ids():
+                raise PermissionDenied(
+                    "You can only announce to your own classrooms."
+                )
+
+        students = approved_students(school=school)
+
+        if classroom_id is not None:
+            students = students.filter(classroom_id=classroom_id)
+
+        count = notify_students(students, subject, message)
+
+        return Response({"notified": count}, status=201)

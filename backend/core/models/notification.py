@@ -1,4 +1,3 @@
-
 from django.db import models
 
 from .school import School
@@ -20,6 +19,7 @@ class Notification(models.Model):
     ]
 
     RECIPIENT_TYPES = [
+        ("STUDENT", "Student"),
         ("GUARDIAN", "Guardian"),
         ("TEACHER", "Teacher"),
         ("ADMIN", "Administrator"),
