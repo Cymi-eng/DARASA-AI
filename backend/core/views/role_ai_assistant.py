@@ -5,17 +5,24 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..models import Competency, Student, Teacher
+from ..services.rag import (
+    retrieve_knowledge,
+    build_retrieval_context,
+    generate_rag_answer,
+)
 
 
 class RoleAIAssistantView(APIView):
     """
-    Built-in AI assistant for student and teacher accounts.
+    DARASA-AI assistant powered by CBC RAG and competency analysis.
 
-    Security:
-    - Students must be approved and assigned to a classroom.
-    - Teachers can only access approved students in their assigned classrooms.
-    - Teacher classroom access is restricted to their own school.
-    - Does not modify the existing admin assistant.
+    Students:
+    - Must have approved enrollment and an assigned classroom.
+    - Receive learning material relevant to their grade.
+
+    Teachers:
+    - Receive teaching resources grounded in CBC documents.
+    - Learner analytics remain restricted to their assigned classrooms.
     """
 
     permission_classes = [IsAuthenticated]
@@ -80,6 +87,50 @@ class RoleAIAssistantView(APIView):
             },
             status=status.HTTP_403_FORBIDDEN,
         )
+
+    def get_rag_answer(self, message, school_id, role, grade=None):
+        """
+        Retrieve relevant CBC resources and generate a grounded answer.
+
+        Returns:
+            answer, sources, rag_used
+        """
+
+        results = retrieve_knowledge(
+            question=message,
+            school_id=school_id,
+            grade=grade,
+            limit=5,
+        )
+
+        if not results:
+            return None, [], False
+
+        retrieval_context = build_retrieval_context(results)
+
+        answer = generate_rag_answer(
+            question=message,
+            context=retrieval_context,
+            user_role=role,
+            grade=grade,
+        )
+
+        sources = []
+
+        for result in results:
+            document = result["chunk"].document
+
+            sources.append({
+                "title": document.title,
+                "topic": document.topic or "General",
+                "grade": document.grade,
+                "learning_area": (
+                    document.get_learning_area_display()
+                ),
+                "relevance": round(result["score"], 4),
+            })
+
+        return answer, sources, True
 
     def student_response(self, message, student):
         records = list(
@@ -233,12 +284,34 @@ class RoleAIAssistantView(APIView):
                     "'Where can I improve?', or 'What are my strengths?'"
                 )
 
+        rag_used = False
+        sources = []
+
+        try:
+            rag_answer, sources, rag_used = self.get_rag_answer(
+                message=message,
+                school_id=student.school_id,
+                role="STUDENT",
+                grade=student.grade,
+            )
+
+            if rag_answer:
+                answer = rag_answer
+
+        except Exception:
+            # Preserve the existing assistant if RAG is unavailable.
+            rag_used = False
+            sources = []
+
         return Response(
             {
                 "success": True,
                 "response": answer,
                 "context": {
                     "user_role": "STUDENT",
+                    "rag_used": rag_used,
+                    "sources": sources,
+                    "grade": student.grade,
                 },
             }
         )
@@ -355,6 +428,24 @@ class RoleAIAssistantView(APIView):
                 "'Help me plan my next lesson.'"
             )
 
+        rag_used = False
+        sources = []
+
+        try:
+            rag_answer, sources, rag_used = self.get_rag_answer(
+                message=message,
+                school_id=teacher.school_id,
+                role="TEACHER",
+            )
+
+            if rag_answer:
+                answer = rag_answer
+
+        except Exception:
+            # Preserve existing teacher analytics if RAG is unavailable.
+            rag_used = False
+            sources = []
+
         return Response(
             {
                 "success": True,
@@ -364,6 +455,8 @@ class RoleAIAssistantView(APIView):
                     "classroom_count": classrooms.count(),
                     "student_count": len(students),
                     "assessment_count": len(competencies),
+                    "rag_used": rag_used,
+                    "sources": sources,
                 },
             }
         )

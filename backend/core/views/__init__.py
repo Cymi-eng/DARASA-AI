@@ -12,6 +12,7 @@ from .notifications import NotificationViewSet
 from .dashboard import DashboardViewSet
 from .demo import DemoDataViewSet
 from .ai_assistant import AIAssistantView
+from .knowledge_documents import KnowledgeDocumentViewSet
 
 from .assignments import (
     AssignmentViewSet,
@@ -38,4 +39,5 @@ __all__ = [
     "AssignmentViewSet",
     "AssignmentSubmissionViewSet",
     "LearningStreakView",
+    "KnowledgeDocumentViewSet",
 ]

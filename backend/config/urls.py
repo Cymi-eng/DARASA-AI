@@ -32,6 +32,7 @@ from core.views.staff_invitations import (
 )
 
 from core.views.fee_allocations import FeeAllocationViewSet
+from core.views.knowledge_documents import KnowledgeDocumentViewSet
 from core.views.mpesa import mpesa_callback
 from core.views.role_ai_assistant import RoleAIAssistantView
 
@@ -76,6 +77,13 @@ router.register(
     r"assignment-submissions",
     AssignmentSubmissionViewSet,
     basename="assignment-submissions",
+)
+
+# RAG KNOWLEDGE DOCUMENTS
+router.register(
+    r"knowledge-documents",
+    KnowledgeDocumentViewSet,
+    basename="knowledge-document",
 )
 
 

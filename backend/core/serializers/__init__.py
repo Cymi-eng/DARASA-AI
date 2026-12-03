@@ -12,6 +12,7 @@ from .fee_payment import FeePaymentSerializer
 from .fee_allocation import FeeAllocationSerializer
 from .fee_ledger import FeeLedgerEntrySerializer
 from .notification import NotificationSerializer
+from .knowledge_document import KnowledgeDocumentSerializer
 
 from .assignment import (
     AssignmentSerializer,
@@ -34,4 +35,5 @@ __all__ = [
     "AssignmentSerializer",
     "AssignmentSubmissionSerializer",
     "AssignmentGradeSerializer",
+    "KnowledgeDocumentSerializer"
 ]

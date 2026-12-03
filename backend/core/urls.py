@@ -30,7 +30,7 @@ from core.views.student_registration import (
     StudentRegistrationView,
     StudentRegistrationClassroomsView,
 )
-
+from core.views.knowledge_documents import KnowledgeDocumentViewSet
 
 router = DefaultRouter()
 
@@ -64,6 +64,12 @@ router.register(
     r"assignment-submissions",
     AssignmentSubmissionViewSet,
     basename="assignment-submissions",
+)
+
+router.register(
+    r"knowledge-documents",
+    KnowledgeDocumentViewSet,
+    basename="knowledge-document",
 )
 
 

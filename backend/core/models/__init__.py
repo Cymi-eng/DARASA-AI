@@ -12,6 +12,7 @@ from .notification import Notification
 from .staff_invitation import StaffInvitation
 from .assignment import Assignment, AssignmentSubmission
 from .learning_streak import LearningStreak, LearningActivity
+from .knowledge_document import KnowledgeDocument, KnowledgeChunk
 
 __all__ = [
     "School",
@@ -29,4 +30,6 @@ __all__ = [
     "AssignmentSubmission",
     "LearningStreak",
     "LearningActivity",
+    "KnowledgeDocument",
+    "KnowledgeChunk",
 ]
