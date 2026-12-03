@@ -224,7 +224,16 @@ STORAGES = {
         ),
     },
 }
+# =============================================================================
+# Media files — Teacher lesson notes and uploads
+# =============================================================================
 
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+# Maximum uploaded request size: 15 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 
 # =============================================================================
 # Default primary key

@@ -1,7 +1,13 @@
+
 from django.utils import timezone
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import (
+    JSONParser,
+    FormParser,
+    MultiPartParser,
+)
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -12,6 +18,7 @@ from core.serializers.note import NoteSerializer
 class NoteViewSet(viewsets.ModelViewSet):
     serializer_class = NoteSerializer
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
 
     def get_role(self):
         profile = getattr(self.request.user, "profile", None)
@@ -146,6 +153,8 @@ class NoteViewSet(viewsets.ModelViewSet):
         note = self.get_object()
         note.status = Note.PUBLISHED
         note.published_at = timezone.now()
-        note.save(update_fields=["status", "published_at", "updated_at"])
+        note.save(
+            update_fields=["status", "published_at", "updated_at"]
+        )
 
         return Response(self.get_serializer(note).data)
