@@ -1,3 +1,4 @@
+
 from django.utils import timezone
 
 from rest_framework import serializers
@@ -17,8 +18,10 @@ class CompetencySerializer(serializers.ModelSerializer):
             "mastery_level",
             "assessed_on",
             "teacher_notes",
+            "improvement_areas",
             "created_at",
         ]
+
         read_only_fields = [
             "id",
             "created_at",
@@ -45,14 +48,8 @@ class CompetencySerializer(serializers.ModelSerializer):
         return value
 
     def validate_sub_strand(self, value):
-        value = value.strip()
-
-        if not value:
-            raise serializers.ValidationError(
-                "Sub-strand cannot be empty."
-            )
-
-        return value
+        # Sub-strand is optional, but must be trimmed.
+        return value.strip()
 
     def validate_assessed_on(self, value):
         today = timezone.localdate()
@@ -82,7 +79,10 @@ class CompetencySerializer(serializers.ModelSerializer):
                 "Your account is not associated with a school."
             )
 
-        student = attrs.get("student")
+        student = attrs.get(
+            "student",
+            getattr(self.instance, "student", None),
+        )
 
         if student and student.school_id != profile.school_id:
             raise serializers.ValidationError(

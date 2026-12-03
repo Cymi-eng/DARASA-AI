@@ -1,3 +1,4 @@
+
 from django.db import models
 
 from .student import Student
@@ -33,9 +34,7 @@ class Competency(models.Model):
         choices=LEARNING_AREA_CHOICES,
     )
 
-    strand = models.CharField(
-        max_length=150,
-    )
+    strand = models.CharField(max_length=150)
 
     sub_strand = models.CharField(
         max_length=150,
@@ -49,16 +48,16 @@ class Competency(models.Model):
 
     assessed_on = models.DateField()
 
-    teacher_notes = models.TextField(
-        blank=True,
-    )
+    # Teacher's feedback about the learner's performance.
+    teacher_notes = models.TextField(blank=True)
 
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-    )
+    # Specific skills or concepts the learner needs to improve.
+    improvement_areas = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-assessed_on"]
+        ordering = ["-assessed_on", "-created_at"]
 
     def __str__(self):
         return (
