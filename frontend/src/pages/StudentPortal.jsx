@@ -20,7 +20,9 @@ import {
   Target,
   Wallet,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import api, { DATA_CHANGED_EVENT } from "../api";
 
 const SCHOOL_NAME = "ADELAIDE GROUP OF SCHOOLS";
@@ -399,6 +401,25 @@ function ClassroomWaitingState({ student, onRefresh, refreshing }) {
         <button onClick={onRefresh} disabled={refreshing} className="sp-btn mt-6">
           {refreshing ? "Checking..." : "Check approval status"}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/* Placeholder shown while a section's data is still arriving.
+   The sidebar and header are already on screen, so this feels instant. */
+function SectionSkeleton() {
+  const block = { background: "var(--track)" };
+  return (
+    <div className="animate-pulse space-y-5" aria-busy="true" aria-label="Loading">
+      <div>
+        <div className="h-8 w-56 rounded-lg" style={block} />
+        <div className="mt-3 h-4 w-80 max-w-full rounded-lg" style={block} />
+      </div>
+      <div className="sp-card h-40" />
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="sp-card h-48" />
+        <div className="sp-card h-48" />
       </div>
     </div>
   );
@@ -1675,252 +1696,289 @@ function StudentNotifications({ notifications }) {
 }
 
 /* =======================================================
+   DATA LAYER (React Query)
+
+   Old behaviour: one long chain of requests behind a single
+   full-page spinner, repeated on every visit.
+   New behaviour: only the student record blocks the page.
+   Everything else loads in parallel, is cached, and
+   teacher updates are picked up in the background.
+======================================================= */
+
+// How often (ms) the student's open page checks for new teacher updates.
+const POLL_MS = 20_000;
+
+async function fetchStudent() {
+  const { data } = await api.get("/students/me/");
+
+  if (!data?.id) {
+    throw new Error("Your student account could not be found.");
+  }
+
+  let classroom = data.classroom;
+
+  if (classroom && typeof classroom === "number") {
+    classroom = (await api.get(`/classrooms/${classroom}/`)).data;
+  }
+
+  return { ...data, classroom: classroom || null };
+}
+
+const fetchData = (url) => () => api.get(url).then((response) => response.data);
+
+function useStudentData(student) {
+  const id = student?.id;
+  const enabled = Boolean(id && student?.classroom);
+
+  // All of these start at the same moment. None waits for another.
+  const competencies = useQuery({
+    queryKey: ["student", id, "competencies"],
+    queryFn: fetchData("/competencies/"),
+    select: getList,
+    enabled,
+  });
+
+  const payments = useQuery({
+    queryKey: ["student", id, "payments"],
+    queryFn: fetchData("/fee-payments/"),
+    select: getList,
+    enabled,
+  });
+
+  const notifications = useQuery({
+    queryKey: ["student", id, "notifications"],
+    queryFn: fetchData("/notifications/"),
+    select: getList,
+    enabled,
+    refetchInterval: POLL_MS,
+  });
+
+  const assignments = useQuery({
+    queryKey: ["student", id, "assignments"],
+    queryFn: fetchData("/assignments/"),
+    select: getList,
+    enabled,
+    refetchInterval: POLL_MS,
+  });
+
+  const recommendations = useQuery({
+    queryKey: ["student", id, "recommendations"],
+    queryFn: fetchData(`/students/${id}/recommendations/`),
+    select: getList,
+    enabled,
+  });
+
+  const ledger = useQuery({
+    queryKey: ["student", id, "ledger"],
+    queryFn: fetchData("/fee-ledger/summary/"),
+    enabled,
+  });
+
+  const streak = useQuery({
+    queryKey: ["student", id, "streak"],
+    queryFn: fetchData("/learning-streak/"),
+    enabled,
+  });
+
+  const adaptive = useQuery({
+    queryKey: ["student", id, "adaptive"],
+    queryFn: fetchData(`/students/${id}/adaptive-profile/`),
+    enabled,
+  });
+
+  return {
+    competencies,
+    payments,
+    notifications,
+    assignments,
+    recommendations,
+    ledger,
+    streak,
+    adaptive,
+  };
+}
+
+/* =======================================================
    MAIN STUDENT PORTAL
 ======================================================= */
 
 function StudentPortal({ section = "overview" }) {
-  const [student, setStudent] = useState(null);
-  const [competencies, setCompetencies] = useState([]);
-  const [ledger, setLedger] = useState(null);
-  const [payments, setPayments] = useState([]);
-  const [notifications, setNotifications] = useState([]);
-  const [recommendations, setRecommendations] = useState([]);
-  const [adaptiveProfile, setAdaptiveProfile] = useState(null);
-  const [assignments, setAssignments] = useState([]);
-  const [streak, setStreak] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
-  const loadWorkspace = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
-      setError("");
-    }
+  const studentQuery = useQuery({
+    queryKey: ["student", "me"],
+    queryFn: fetchStudent,
+  });
 
-    try {
-      const studentResponse = await api.get("/students/me/");
-      const studentData = studentResponse.data;
+  const student = studentQuery.data;
+  const data = useStudentData(student);
 
-      if (!studentData?.id) {
-        throw new Error("Your student account could not be found.");
-      }
-
-      let classroom = studentData.classroom;
-
-      if (classroom && typeof classroom === "number") {
-        const classroomResponse = await api.get(`/classrooms/${classroom}/`);
-        classroom = classroomResponse.data;
-      }
-
-      const updatedStudent = { ...studentData, classroom: classroom || null };
-      setStudent(updatedStudent);
-
-      if (!classroom) {
-        setCompetencies([]);
-        setLedger(null);
-        setPayments([]);
-        setNotifications([]);
-        setRecommendations([]);
-        setAdaptiveProfile(null);
-        setAssignments([]);
-        setStreak(null);
-        return;
-      }
-
-      const [
-        competencyResult,
-        ledgerResult,
-        paymentResult,
-        notificationResult,
-        assignmentResult,
-        streakResult,
-      ] = await Promise.allSettled([
-        api.get("/competencies/"),
-        api.get("/fee-ledger/summary/"),
-        api.get("/fee-payments/"),
-        api.get("/notifications/"),
-        api.get("/assignments/"),
-        api.get("/learning-streak/"),
-      ]);
-
-      setCompetencies(competencyResult.status === "fulfilled" ? getList(competencyResult.value.data) : []);
-      setLedger(ledgerResult.status === "fulfilled" ? ledgerResult.value.data : null);
-      setPayments(paymentResult.status === "fulfilled" ? getList(paymentResult.value.data) : []);
-      setNotifications(notificationResult.status === "fulfilled" ? getList(notificationResult.value.data) : []);
-      setAssignments(assignmentResult.status === "fulfilled" ? getList(assignmentResult.value.data) : []);
-      setStreak(streakResult.status === "fulfilled" ? streakResult.value.data : null);
-
-      if (streakResult.status === "rejected") {
-        console.error("Learning streak could not be loaded:", streakResult.reason);
-      }
-
-      const [adaptiveResult, recommendationsResult] = await Promise.allSettled([
-        api.get(`/students/${studentData.id}/adaptive-profile/`),
-        api.get(`/students/${studentData.id}/recommendations/`),
-      ]);
-
-      setAdaptiveProfile(adaptiveResult.status === "fulfilled" ? adaptiveResult.value.data : null);
-      setRecommendations(
-        recommendationsResult.status === "fulfilled" ? getList(recommendationsResult.value.data) : []
-      );
-    } catch (err) {
-      console.error("Student workspace error:", err);
-      if (!silent) {
-        setError(err.response?.data?.detail || err.message || "We could not load your workspace.");
-      }
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, []);
-
+  // Refresh after any successful change elsewhere in the app, and on reconnect.
   useEffect(() => {
-    loadWorkspace();
-  }, [loadWorkspace]);
-
-  // Refresh after successful API changes, reconnects, and when the
-  // student returns to the browser tab.
-  useEffect(() => {
-    let syncTimer = null;
-    let refreshInProgress = false;
+    let timer = null;
 
     const scheduleRefresh = () => {
       if (document.visibilityState !== "visible" || !navigator.onLine) return;
-
-      if (syncTimer) window.clearTimeout(syncTimer);
-
-      syncTimer = window.setTimeout(async () => {
-        syncTimer = null;
-        if (refreshInProgress) return;
-        refreshInProgress = true;
-        try {
-          await loadWorkspace({ silent: true });
-        } finally {
-          refreshInProgress = false;
-        }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["student"] });
       }, 500);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") scheduleRefresh();
     };
 
     window.addEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
     window.addEventListener("online", scheduleRefresh);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener(DATA_CHANGED_EVENT, scheduleRefresh);
       window.removeEventListener("online", scheduleRefresh);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (syncTimer) window.clearTimeout(syncTimer);
+      window.clearTimeout(timer);
     };
-  }, [loadWorkspace]);
+  }, [queryClient]);
 
-  const reload = () => loadWorkspace();
+  // Returns a promise, so `await onRefresh()` inside child components still works.
+  const reload = () => queryClient.invalidateQueries({ queryKey: ["student"] });
 
-  if (loading) {
+  const competencies = data.competencies.data ?? [];
+  const assignments = data.assignments.data ?? [];
+  const notifications = data.notifications.data ?? [];
+  const recommendations = data.recommendations.data ?? [];
+  const payments = data.payments.data ?? [];
+  const ledger = data.ledger.data ?? null;
+
+  // Only the student record blocks the page, and only on the very first load.
+  if (studentQuery.isPending) {
     return (
-      <Shell className="flex min-h-[60vh] items-center justify-center">
-        <div className="text-center">
-          <Loader2 size={30} className="mx-auto animate-spin" style={{ color: "var(--p-ink)" }} />
-          <p className="sp-mute mt-4 text-sm">Loading your learning workspace...</p>
-        </div>
+      <Shell>
+        <SectionSkeleton />
       </Shell>
     );
   }
 
-  if (error && !student) {
+  if (studentQuery.isError && !student) {
     return (
       <Shell>
-        <ErrorState message={error} onRetry={reload} />
+        <ErrorState
+          message={
+            studentQuery.error?.response?.data?.detail ||
+            studentQuery.error?.message ||
+            "We could not load your workspace."
+          }
+          onRetry={reload}
+        />
       </Shell>
     );
   }
 
-  if (student && !student.classroom) {
+  if (!student.classroom) {
     return (
       <Shell>
-        <ClassroomWaitingState student={student} onRefresh={reload} refreshing={loading} />
+        <ClassroomWaitingState
+          student={student}
+          onRefresh={reload}
+          refreshing={studentQuery.isFetching}
+        />
       </Shell>
     );
   }
 
-  if (section === "progress") {
-    return (
-      <Shell>
+  // True while any of these queries has never returned data yet.
+  const waiting = (...queries) => queries.some((query) => query.isPending);
+
+  let content;
+
+  switch (section) {
+    case "progress":
+      content = waiting(data.competencies) ? (
+        <SectionSkeleton />
+      ) : (
         <StudentProgress competencies={competencies} />
-      </Shell>
-    );
-  }
+      );
+      break;
 
-  if (section === "assessments") {
-    return (
-      <Shell>
+    case "assessments":
+      content = waiting(data.competencies) ? (
+        <SectionSkeleton />
+      ) : (
         <StudentAssessments competencies={competencies} />
-      </Shell>
-    );
-  }
+      );
+      break;
 
-  if (section === "assignments") {
-    return (
-      <Shell>
+    case "assignments":
+      content = waiting(data.assignments) ? (
+        <SectionSkeleton />
+      ) : (
         <StudentAssignments assignments={assignments} onRefresh={reload} />
-      </Shell>
-    );
-  }
+      );
+      break;
 
-  if (section === "recommendations") {
-    return (
-      <Shell>
+    case "recommendations":
+      content = waiting(data.recommendations) ? (
+        <SectionSkeleton />
+      ) : (
         <StudentRecommendations recommendations={recommendations} />
-      </Shell>
-    );
-  }
+      );
+      break;
 
-  if (section === "fees") {
-    return (
-      <Shell>
-        <StudentFees ledger={ledger} payments={payments} student={student} onRefresh={reload} />
-      </Shell>
-    );
-  }
+    case "fees":
+      content = waiting(data.ledger, data.payments) ? (
+        <SectionSkeleton />
+      ) : (
+        <StudentFees
+          ledger={ledger}
+          payments={payments}
+          student={student}
+          onRefresh={reload}
+        />
+      );
+      break;
 
-  if (section === "notifications") {
-    return (
-      <Shell>
+    case "notifications":
+      content = waiting(data.notifications) ? (
+        <SectionSkeleton />
+      ) : (
         <StudentNotifications notifications={notifications} />
-      </Shell>
-    );
+      );
+      break;
+
+    default:
+      content = waiting(data.competencies, data.assignments) ? (
+        <SectionSkeleton />
+      ) : (
+        <div className="space-y-5">
+          {studentQuery.isError && (
+            <Notice tone={TONES.bad}>
+              We could not refresh your workspace. Showing the last data we have.
+            </Notice>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              onClick={reload}
+              className="sp-btn sp-btn-ghost"
+              style={{ padding: "7px 14px", fontSize: 13 }}
+            >
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
+
+          <StudentOverview
+            student={student}
+            competencies={competencies}
+            recommendations={recommendations}
+            ledger={ledger}
+            payments={payments}
+            notifications={notifications}
+            adaptiveProfile={data.adaptive.data ?? null}
+            assignments={assignments}
+            streak={data.streak.data ?? null}
+            onOpenAssignments={() => navigate("/student-portal/assignments")}
+          />
+        </div>
+      );
   }
 
-  return (
-    <Shell className="space-y-5">
-      {error && <Notice tone={TONES.bad}>{error}</Notice>}
-
-      <div className="flex justify-end">
-        <button onClick={reload} className="sp-btn sp-btn-ghost" style={{ padding: "7px 14px", fontSize: 13 }}>
-          <RefreshCw size={14} /> Refresh
-        </button>
-      </div>
-
-      <StudentOverview
-        student={student}
-        competencies={competencies}
-        recommendations={recommendations}
-        ledger={ledger}
-        payments={payments}
-        notifications={notifications}
-        adaptiveProfile={adaptiveProfile}
-        assignments={assignments}
-        streak={streak}
-        onOpenAssignments={() => {
-          window.location.href = "/student-portal/assignments";
-        }}
-      />
-    </Shell>
-  );
+  return <Shell>{content}</Shell>;
 }
 
 export default StudentPortal;
