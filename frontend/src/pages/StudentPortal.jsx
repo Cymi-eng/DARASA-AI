@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import api, { DATA_CHANGED_EVENT } from "../api";
+import StudentNotes from "../components/StudentNotes";
 
 const SCHOOL_NAME = "ADELAIDE GROUP OF SCHOOLS";
 const SCHOOL_DISPLAY = "Adelaide Group of Schools";
@@ -2092,15 +2093,19 @@ function StudentPortal({ section = "overview" }) {
       );
       break;
 
-    case "notifications":
-      content = waiting(data.notifications) ? (
-        <SectionSkeleton />
-      ) : (
-        <StudentNotifications notifications={notifications} />
-      );
-      break;
+   case "notifications":
+  content = waiting(data.notifications) ? (
+    <SectionSkeleton />
+  ) : (
+    <StudentNotifications notifications={notifications} />
+  );
+  break;
 
-    default:
+case "notes":
+  content = <StudentNotes />;
+  break;
+
+default:
       content = waiting(data.competencies, data.assignments) ? (
         <SectionSkeleton />
       ) : (

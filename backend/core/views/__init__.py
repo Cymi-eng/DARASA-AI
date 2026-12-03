@@ -20,6 +20,7 @@ from .assignments import (
 )
 
 from .learning_streak import LearningStreakView
+from .notes import NoteViewSet
 
 
 __all__ = [
@@ -40,4 +41,5 @@ __all__ = [
     "AssignmentSubmissionViewSet",
     "LearningStreakView",
     "KnowledgeDocumentViewSet",
+    "NoteViewSet",
 ]

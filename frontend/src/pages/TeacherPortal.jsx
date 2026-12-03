@@ -24,7 +24,7 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-
+import TeacherNotes from "../components/TeacherNotes";
 import api from "../api";
 
 /* =========================================================
@@ -1600,6 +1600,7 @@ export default function TeacherPortal() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* MAIN COLUMN */}
         <div className="min-w-0 space-y-6">
+          <TeacherNotes classrooms={classrooms} />
           <TeacherAIAssistant />
 
           <section className="sp-card p-5 sm:p-6">

@@ -20,6 +20,7 @@ from core.views import (
     AIAssistantView,
     AssignmentViewSet,
     AssignmentSubmissionViewSet,
+    NoteViewSet,
 )
 
 from core.views.auth import CustomTokenObtainPairView
@@ -54,7 +55,6 @@ router.register(
 )
 router.register(r"demo", DemoDataViewSet, basename="demo")
 
-# Assignments
 router.register(
     r"assignments",
     AssignmentViewSet,
@@ -65,18 +65,21 @@ router.register(
     AssignmentSubmissionViewSet,
     basename="assignment-submissions",
 )
-
 router.register(
     r"knowledge-documents",
     KnowledgeDocumentViewSet,
     basename="knowledge-document",
+)
+router.register(
+    r"notes",
+    NoteViewSet,
+    basename="notes",
 )
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
 
-    # Authentication
     path(
         "api/auth/token/",
         CustomTokenObtainPairView.as_view(),
@@ -88,7 +91,6 @@ urlpatterns = [
         name="token_refresh",
     ),
 
-    # Student registration
     path(
         "api/auth/student-register/",
         StudentRegistrationView.as_view(),
@@ -105,14 +107,12 @@ urlpatterns = [
         name="legacy-student-register",
     ),
 
-    # Dashboard
     path(
         "api/dashboard/",
         DashboardView.as_view(),
         name="dashboard",
     ),
 
-    # AI assistants
     path(
         "api/ai/assistant/",
         AIAssistantView.as_view(),
@@ -124,13 +124,11 @@ urlpatterns = [
         name="role-ai-assistant",
     ),
 
-    # M-Pesa
     path(
         "api/mpesa/callback/",
         mpesa_callback,
         name="mpesa-callback",
     ),
 
-    # API router
     path("api/", include(router.urls)),
 ]
