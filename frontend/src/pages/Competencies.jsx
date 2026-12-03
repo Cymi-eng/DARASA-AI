@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -52,18 +53,32 @@ const MASTERY_LEVELS = [
   },
 ];
 
+const MASTERY_STYLES = {
+  EE: "bg-[#EAF3EE] text-[#0B5D43]",
+  ME: "bg-[#EEF5E8] text-[#668B2E]",
+  AE: "bg-[#FFF7E4] text-[#9A7600]",
+  BE: "bg-[#FFF0EE] text-[#B33A31]",
+};
+
+const EMPTY_FORM = {
+  student: "",
+  learning_area: "",
+  strand: "",
+  sub_strand: "",
+  mastery_level: "",
+  assessed_on: getToday(),
+  teacher_notes: "",
+  improvement_areas: "",
+};
+
 function getToday() {
   return new Date().toISOString().split("T")[0];
 }
 
 function getStudentName(student) {
-  if (!student) {
-    return "Unknown student";
-  }
+  if (!student) return "Unknown student";
 
-  if (typeof student === "string") {
-    return student;
-  }
+  if (typeof student === "string") return student;
 
   const fullName = [
     student.first_name,
@@ -83,9 +98,7 @@ function getStudentName(student) {
 
 function getLearningAreaLabel(value) {
   return (
-    LEARNING_AREAS.find(
-      (item) => item.value === value
-    )?.label ||
+    LEARNING_AREAS.find((item) => item.value === value)?.label ||
     value ||
     "Unknown"
   );
@@ -93,12 +106,10 @@ function getLearningAreaLabel(value) {
 
 function getMasteryDetails(value) {
   return (
-    MASTERY_LEVELS.find(
-      (item) => item.value === value
-    ) || {
+    MASTERY_LEVELS.find((item) => item.value === value) || {
       value,
-      label: value,
-      shortLabel: value,
+      label: value || "Unknown",
+      shortLabel: value || "Unknown",
       description: "",
     }
   );
@@ -108,17 +119,13 @@ function extractErrorMessage(error, fallback) {
   const data = error?.response?.data;
 
   if (!data) return fallback;
-
   if (typeof data === "string") return data;
-
   if (data.detail) return data.detail;
 
   const messages = Object.entries(data).flatMap(
     ([field, value]) => {
       if (Array.isArray(value)) {
-        return value.map(
-          (message) => `${field}: ${message}`
-        );
+        return value.map((message) => `${field}: ${message}`);
       }
 
       if (typeof value === "string") {
@@ -129,9 +136,39 @@ function extractErrorMessage(error, fallback) {
     }
   );
 
-  return messages.length > 0
-    ? messages.join(" ")
-    : fallback;
+  return messages.length ? messages.join(" ") : fallback;
+}
+
+function AssessmentFeedback({ item }) {
+  if (!item.teacher_notes && !item.improvement_areas) {
+    return (
+      <span className="text-xs text-[#9AA49F]">
+        No feedback recorded
+      </span>
+    );
+  }
+
+  return (
+    <div className="max-w-xs space-y-2">
+      {item.teacher_notes && (
+        <p className="whitespace-pre-wrap text-sm leading-5 text-[#405650]">
+          <span className="font-semibold text-[#0B5D43]">
+            Feedback:{" "}
+          </span>
+          {item.teacher_notes}
+        </p>
+      )}
+
+      {item.improvement_areas && (
+        <p className="whitespace-pre-wrap text-sm leading-5 text-[#8B6B00]">
+          <span className="font-semibold">
+            Improve:{" "}
+          </span>
+          {item.improvement_areas}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function Competencies() {
@@ -139,32 +176,19 @@ function Competencies() {
   const [students, setStudents] = useState([]);
 
   const [loading, setLoading] = useState(true);
-  const [studentsLoading, setStudentsLoading] =
-    useState(true);
+  const [studentsLoading, setStudentsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
-  const [successMessage, setSuccessMessage] =
-    useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const [search, setSearch] = useState("");
-  const [learningAreaFilter, setLearningAreaFilter] =
-    useState("");
-  const [masteryFilter, setMasteryFilter] =
-    useState("");
+  const [learningAreaFilter, setLearningAreaFilter] = useState("");
+  const [masteryFilter, setMasteryFilter] = useState("");
 
   const [showForm, setShowForm] = useState(false);
-
-  const [form, setForm] = useState({
-    student: "",
-    learning_area: "",
-    strand: "",
-    sub_strand: "",
-    mastery_level: "",
-    assessed_on: getToday(),
-    teacher_notes: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   async function loadCompetencies() {
     setLoading(true);
@@ -181,16 +205,11 @@ function Competencies() {
         params.mastery_level = masteryFilter;
       }
 
-      const response = await api.get("/competencies/", {
-        params,
-      });
-
+      const response = await api.get("/competencies/", { params });
       const data = response.data;
 
       setCompetencies(
-        Array.isArray(data)
-          ? data
-          : data.results || []
+        Array.isArray(data) ? data : data.results || []
       );
     } catch (requestError) {
       setError(
@@ -209,17 +228,13 @@ function Competencies() {
 
     try {
       const response = await api.get("/students/", {
-        params: {
-          page_size: 1000,
-        },
+        params: { page_size: 1000 },
       });
 
       const data = response.data;
 
       setStudents(
-        Array.isArray(data)
-          ? data
-          : data.results || []
+        Array.isArray(data) ? data : data.results || []
       );
     } catch (requestError) {
       setFormError(
@@ -241,21 +256,6 @@ function Competencies() {
     loadStudents();
   }, []);
 
-  /*
-   * The competency API returns:
-   *
-   *     student: 61
-   *
-   * rather than:
-   *
-   *     student: {
-   *       id: 61,
-   *       first_name: "...",
-   *       last_name: "..."
-   *     }
-   *
-   * Build a lookup map from the students we already loaded.
-   */
   const studentsById = useMemo(() => {
     return students.reduce((map, student) => {
       map[String(student.id)] = student;
@@ -264,9 +264,7 @@ function Competencies() {
   }, [students]);
 
   function getAssessmentStudent(item) {
-    if (!item?.student) {
-      return null;
-    }
+    if (!item?.student) return null;
 
     if (typeof item.student === "object") {
       return item.student;
@@ -278,34 +276,24 @@ function Competencies() {
   function getAssessmentStudentName(item) {
     const student = getAssessmentStudent(item);
 
-    if (student) {
-      return getStudentName(student);
-    }
+    if (student) return getStudentName(student);
 
-    if (item?.student) {
-      return `Student #${item.student}`;
-    }
+    if (item?.student) return `Student #${item.student}`;
 
     return "Unknown student";
   }
 
   function getAssessmentAdmissionNumber(item) {
-    const student = getAssessmentStudent(item);
-
-    return student?.admission_number || "";
+    return getAssessmentStudent(item)?.admission_number || "";
   }
 
   const filteredCompetencies = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    if (!query) {
-      return competencies;
-    }
+    if (!query) return competencies;
 
     return competencies.filter((item) => {
-      const studentName =
-        getAssessmentStudentName(item);
-
+      const studentName = getAssessmentStudentName(item);
       const learningArea = getLearningAreaLabel(
         item.learning_area
       );
@@ -314,13 +302,13 @@ function Competencies() {
         studentName,
         item.strand,
         item.sub_strand,
+        item.teacher_notes,
+        item.improvement_areas,
         learningArea,
       ]
         .filter(Boolean)
         .some((value) =>
-          String(value)
-            .toLowerCase()
-            .includes(query)
+          String(value).toLowerCase().includes(query)
         );
     });
   }, [competencies, search, studentsById]);
@@ -346,17 +334,7 @@ function Competencies() {
   function openForm() {
     setFormError("");
     setSuccessMessage("");
-
-    setForm({
-      student: "",
-      learning_area: "",
-      strand: "",
-      sub_strand: "",
-      mastery_level: "",
-      assessed_on: getToday(),
-      teacher_notes: "",
-    });
-
+    setForm({ ...EMPTY_FORM, assessed_on: getToday() });
     setShowForm(true);
   }
 
@@ -386,7 +364,6 @@ function Competencies() {
       !form.student ||
       !form.learning_area ||
       !form.strand.trim() ||
-      !form.sub_strand.trim() ||
       !form.mastery_level ||
       !form.assessed_on
     ) {
@@ -407,9 +384,11 @@ function Competencies() {
         mastery_level: form.mastery_level,
         assessed_on: form.assessed_on,
         teacher_notes: form.teacher_notes.trim(),
+        improvement_areas: form.improvement_areas.trim(),
       });
 
       setShowForm(false);
+      setForm({ ...EMPTY_FORM, assessed_on: getToday() });
 
       setSuccessMessage(
         "CBC assessment recorded successfully."
@@ -442,9 +421,8 @@ function Competencies() {
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#71807A] sm:text-base">
-            Track learner competency development, mastery
-            levels and assessment evidence across learning
-            areas.
+            Track learner competency development, mastery levels
+            and assessment evidence across learning areas.
           </p>
         </div>
 
@@ -480,10 +458,7 @@ function Competencies() {
       {/* SUCCESS MESSAGE */}
       {successMessage && (
         <div className="flex items-start gap-3 rounded-xl border border-[#BBDCCB] bg-[#EDF8F1] px-4 py-3 text-sm text-[#17633F]">
-          <CheckCircle2
-            size={19}
-            className="mt-0.5 shrink-0"
-          />
+          <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
@@ -491,16 +466,12 @@ function Competencies() {
       {/* ERROR MESSAGE */}
       {error && (
         <div className="flex items-start gap-3 rounded-xl border border-[#F3C5C1] bg-[#FFF3F1] px-4 py-3 text-sm text-[#B42318]">
-          <AlertCircle
-            size={19}
-            className="mt-0.5 shrink-0"
-          />
+          <AlertCircle size={19} className="mt-0.5 shrink-0" />
 
           <div>
             <p className="font-semibold">
               CBC assessment records could not be loaded
             </p>
-
             <p className="mt-1">{error}</p>
           </div>
         </div>
@@ -516,8 +487,6 @@ function Competencies() {
             GraduationCap,
           ];
 
-          const Icon = icons[index];
-
           const backgrounds = [
             "bg-[#EAF3EE]",
             "bg-[#EEF5E8]",
@@ -532,6 +501,8 @@ function Competencies() {
             "text-[#B33A31]",
           ];
 
+          const Icon = icons[index];
+
           return (
             <div
               key={level.value}
@@ -541,10 +512,7 @@ function Competencies() {
                 <div
                   className={`flex h-12 w-12 items-center justify-center rounded-xl ${backgrounds[index]}`}
                 >
-                  <Icon
-                    size={22}
-                    className={iconColors[index]}
-                  />
+                  <Icon size={22} className={iconColors[index]} />
                 </div>
 
                 <span className="text-2xl font-bold text-[#12382D]">
@@ -576,10 +544,8 @@ function Competencies() {
             <input
               type="search"
               value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Search by student, strand or learning area..."
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by student, strand, feedback or learning area..."
               className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-[#FAFAF7] pl-11 pr-4 text-sm text-[#17382E] outline-none transition placeholder:text-[#9AA49F] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
             />
           </div>
@@ -591,15 +557,10 @@ function Competencies() {
             }
             className="h-12 rounded-xl border border-[#DDE1DB] bg-[#FAFAF7] px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
           >
-            <option value="">
-              All learning areas
-            </option>
+            <option value="">All learning areas</option>
 
             {LEARNING_AREAS.map((area) => (
-              <option
-                key={area.value}
-                value={area.value}
-              >
+              <option key={area.value} value={area.value}>
                 {area.label}
               </option>
             ))}
@@ -612,15 +573,10 @@ function Competencies() {
             }
             className="h-12 rounded-xl border border-[#DDE1DB] bg-[#FAFAF7] px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
           >
-            <option value="">
-              All mastery levels
-            </option>
+            <option value="">All mastery levels</option>
 
             {MASTERY_LEVELS.map((level) => (
-              <option
-                key={level.value}
-                value={level.value}
-              >
+              <option key={level.value} value={level.value}>
                 {level.label}
               </option>
             ))}
@@ -628,7 +584,7 @@ function Competencies() {
         </div>
       </div>
 
-      {/* RECORDS */}
+      {/* ASSESSMENT RECORDS */}
       <div className="overflow-hidden rounded-2xl border border-[#E4E5DE] bg-white shadow-sm">
         <div className="border-b border-[#E9E8E1] px-6 py-5">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -639,9 +595,8 @@ function Competencies() {
 
               <p className="mt-1 text-sm text-[#8A9691]">
                 {filteredCompetencies.length} record
-                {filteredCompetencies.length === 1
-                  ? ""
-                  : "s"} currently displayed
+                {filteredCompetencies.length === 1 ? "" : "s"}{" "}
+                currently displayed
               </p>
             </div>
 
@@ -693,7 +648,7 @@ function Competencies() {
           <>
             {/* DESKTOP TABLE */}
             <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[900px]">
+              <table className="w-full min-w-[1200px]">
                 <thead>
                   <tr className="border-b border-[#E9E8E1] bg-[#FAFAF7] text-left">
                     <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
@@ -705,11 +660,15 @@ function Competencies() {
                     </th>
 
                     <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
-                      Strand
+                      Strand / Sub-strand
                     </th>
 
                     <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
                       Mastery
+                    </th>
+
+                    <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
+                      Feedback & Improvement
                     </th>
 
                     <th className="px-6 py-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#87948E]">
@@ -720,17 +679,9 @@ function Competencies() {
 
                 <tbody>
                   {filteredCompetencies.map((item) => {
-                    const mastery =
-                      getMasteryDetails(
-                        item.mastery_level
-                      );
-
-                    const masteryStyles = {
-                      EE: "bg-[#EAF3EE] text-[#0B5D43]",
-                      ME: "bg-[#EEF5E8] text-[#668B2E]",
-                      AE: "bg-[#FFF7E4] text-[#9A7600]",
-                      BE: "bg-[#FFF0EE] text-[#B33A31]",
-                    };
+                    const mastery = getMasteryDetails(
+                      item.mastery_level
+                    );
 
                     const studentName =
                       getAssessmentStudentName(item);
@@ -774,18 +725,18 @@ function Competencies() {
                             {item.strand}
                           </p>
 
-                          <p className="mt-1 text-xs text-[#9AA49F]">
-                            {item.sub_strand}
-                          </p>
+                          {item.sub_strand && (
+                            <p className="mt-1 text-xs text-[#9AA49F]">
+                              {item.sub_strand}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-6 py-4">
                           <span
                             className={[
                               "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold",
-                              masteryStyles[
-                                item.mastery_level
-                              ] ||
+                              MASTERY_STYLES[item.mastery_level] ||
                                 "bg-[#F1F3EE] text-[#52645D]",
                             ].join(" ")}
                           >
@@ -794,12 +745,15 @@ function Competencies() {
                         </td>
 
                         <td className="px-6 py-4">
+                          <AssessmentFeedback item={item} />
+                        </td>
+
+                        <td className="px-6 py-4">
                           <div className="flex items-center gap-2 text-sm text-[#52645D]">
                             <CalendarDays
                               size={16}
                               className="text-[#8A9691]"
                             />
-
                             {item.assessed_on}
                           </div>
                         </td>
@@ -813,17 +767,9 @@ function Competencies() {
             {/* MOBILE RECORDS */}
             <div className="divide-y divide-[#EEF0EB] lg:hidden">
               {filteredCompetencies.map((item) => {
-                const mastery =
-                  getMasteryDetails(
-                    item.mastery_level
-                  );
-
-                const masteryStyles = {
-                  EE: "bg-[#EAF3EE] text-[#0B5D43]",
-                  ME: "bg-[#EEF5E8] text-[#668B2E]",
-                  AE: "bg-[#FFF7E4] text-[#9A7600]",
-                  BE: "bg-[#FFF0EE] text-[#B33A31]",
-                };
+                const mastery = getMasteryDetails(
+                  item.mastery_level
+                );
 
                 return (
                   <div
@@ -838,9 +784,7 @@ function Competencies() {
 
                         <div>
                           <p className="text-sm font-semibold text-[#17382E]">
-                            {getAssessmentStudentName(
-                              item
-                            )}
+                            {getAssessmentStudentName(item)}
                           </p>
 
                           <p className="mt-1 text-xs text-[#8A9691]">
@@ -854,9 +798,7 @@ function Competencies() {
                       <span
                         className={[
                           "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold",
-                          masteryStyles[
-                            item.mastery_level
-                          ] ||
+                          MASTERY_STYLES[item.mastery_level] ||
                             "bg-[#F1F3EE] text-[#52645D]",
                         ].join(" ")}
                       >
@@ -873,10 +815,41 @@ function Competencies() {
                         {item.strand}
                       </p>
 
-                      <p className="mt-2 text-xs text-[#7C8984]">
-                        {item.sub_strand}
-                      </p>
+                      {item.sub_strand && (
+                        <p className="mt-2 text-xs text-[#7C8984]">
+                          Sub-strand: {item.sub_strand}
+                        </p>
+                      )}
                     </div>
+
+                    {(item.teacher_notes ||
+                      item.improvement_areas) && (
+                      <div className="space-y-3 rounded-xl border border-[#E4E5DE] p-4">
+                        {item.teacher_notes && (
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wide text-[#0B5D43]">
+                              Teacher Feedback
+                            </p>
+
+                            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#52645D]">
+                              {item.teacher_notes}
+                            </p>
+                          </div>
+                        )}
+
+                        {item.improvement_areas && (
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wide text-[#9A7600]">
+                              Areas for Improvement
+                            </p>
+
+                            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#52645D]">
+                              {item.improvement_areas}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="flex items-center gap-2 text-xs text-[#7C8984]">
                       <CalendarDays size={15} />
@@ -893,7 +866,7 @@ function Competencies() {
       {/* ADD ASSESSMENT MODAL */}
       {showForm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#03251B]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+          <div className="my-auto w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
             <div className="flex items-start justify-between border-b border-[#E9E8E1] px-6 py-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
@@ -906,7 +879,7 @@ function Competencies() {
                   </h2>
 
                   <p className="mt-0.5 text-xs text-[#8A9691]">
-                    Record competency evidence for a learner.
+                    Record competency evidence and learner feedback.
                   </p>
                 </div>
               </div>
@@ -923,7 +896,7 @@ function Competencies() {
 
             <form
               onSubmit={handleSubmit}
-              className="space-y-5 p-6"
+              className="max-h-[calc(100vh-150px)] space-y-5 overflow-y-auto p-6"
             >
               {formError && (
                 <div className="flex items-start gap-3 rounded-xl border border-[#F3C5C1] bg-[#FFF3F1] px-4 py-3 text-sm text-[#B42318]">
@@ -931,18 +904,17 @@ function Competencies() {
                     size={18}
                     className="mt-0.5 shrink-0"
                   />
-
                   <span>{formError}</span>
                 </div>
               )}
 
+              {/* STUDENT */}
               <div>
                 <label
                   htmlFor="student"
                   className="mb-2 block text-sm font-semibold text-[#405650]"
                 >
-                  Student{" "}
-                  <span className="text-[#B33A31]">*</span>
+                  Student <span className="text-[#B33A31]">*</span>
                 </label>
 
                 <select
@@ -951,6 +923,7 @@ function Competencies() {
                   value={form.student}
                   onChange={handleFormChange}
                   disabled={studentsLoading}
+                  required
                   className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10 disabled:bg-[#F4F5F1]"
                 >
                   <option value="">
@@ -975,6 +948,7 @@ function Competencies() {
                 </select>
               </div>
 
+              {/* LEARNING AREA AND MASTERY */}
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label
@@ -990,11 +964,10 @@ function Competencies() {
                     name="learning_area"
                     value={form.learning_area}
                     onChange={handleFormChange}
+                    required
                     className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                   >
-                    <option value="">
-                      Select learning area
-                    </option>
+                    <option value="">Select learning area</option>
 
                     {LEARNING_AREAS.map((area) => (
                       <option
@@ -1021,11 +994,10 @@ function Competencies() {
                     name="mastery_level"
                     value={form.mastery_level}
                     onChange={handleFormChange}
+                    required
                     className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                   >
-                    <option value="">
-                      Select mastery level
-                    </option>
+                    <option value="">Select mastery level</option>
 
                     {MASTERY_LEVELS.map((level) => (
                       <option
@@ -1039,14 +1011,14 @@ function Competencies() {
                 </div>
               </div>
 
+              {/* STRAND AND SUB-STRAND */}
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="strand"
                     className="mb-2 block text-sm font-semibold text-[#405650]"
                   >
-                    Strand{" "}
-                    <span className="text-[#B33A31]">*</span>
+                    Strand <span className="text-[#B33A31]">*</span>
                   </label>
 
                   <input
@@ -1056,6 +1028,8 @@ function Competencies() {
                     value={form.strand}
                     onChange={handleFormChange}
                     placeholder="e.g. Numbers"
+                    required
+                    maxLength={150}
                     className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 text-sm text-[#405650] outline-none transition placeholder:text-[#A0AAA5] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                   />
                 </div>
@@ -1065,8 +1039,10 @@ function Competencies() {
                     htmlFor="sub_strand"
                     className="mb-2 block text-sm font-semibold text-[#405650]"
                   >
-                    Sub-strand{" "}
-                    <span className="text-[#B33A31]">*</span>
+                    Sub-strand
+                    <span className="ml-1 text-xs font-normal text-[#9AA49F]">
+                      (Optional)
+                    </span>
                   </label>
 
                   <input
@@ -1076,11 +1052,13 @@ function Competencies() {
                     value={form.sub_strand}
                     onChange={handleFormChange}
                     placeholder="e.g. Whole numbers"
+                    maxLength={150}
                     className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white px-4 py-3 text-sm text-[#405650] outline-none transition placeholder:text-[#A0AAA5] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                   />
                 </div>
               </div>
 
+              {/* ASSESSMENT DATE */}
               <div>
                 <label
                   htmlFor="assessed_on"
@@ -1103,17 +1081,19 @@ function Competencies() {
                     max={getToday()}
                     value={form.assessed_on}
                     onChange={handleFormChange}
+                    required
                     className="h-12 w-full rounded-xl border border-[#DDE1DB] bg-white pl-11 pr-4 text-sm text-[#405650] outline-none transition focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                   />
                 </div>
               </div>
 
+              {/* TEACHER FEEDBACK */}
               <div>
                 <label
                   htmlFor="teacher_notes"
                   className="mb-2 block text-sm font-semibold text-[#405650]"
                 >
-                  Teacher Notes
+                  Teacher Feedback
                 </label>
 
                 <textarea
@@ -1121,12 +1101,38 @@ function Competencies() {
                   name="teacher_notes"
                   value={form.teacher_notes}
                   onChange={handleFormChange}
-                  rows={4}
-                  placeholder="Add observations, evidence or intervention notes..."
-                  className="w-full resize-none rounded-xl border border-[#DDE1DB] bg-white px-4 py-3 text-sm text-[#405650] outline-none transition placeholder:text-[#A0AAA5] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
+                  rows={3}
+                  placeholder="Describe the learner's performance, strengths and observations..."
+                  className="w-full resize-y rounded-xl border border-[#DDE1DB] bg-white px-4 py-3 text-sm text-[#405650] outline-none transition placeholder:text-[#A0AAA5] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
                 />
               </div>
 
+              {/* IMPROVEMENT AREAS */}
+              <div>
+                <label
+                  htmlFor="improvement_areas"
+                  className="mb-2 block text-sm font-semibold text-[#405650]"
+                >
+                  Areas for Improvement
+                </label>
+
+                <textarea
+                  id="improvement_areas"
+                  name="improvement_areas"
+                  value={form.improvement_areas}
+                  onChange={handleFormChange}
+                  rows={3}
+                  placeholder="Describe the specific skills or concepts the learner should practise..."
+                  className="w-full resize-y rounded-xl border border-[#DDE1DB] bg-white px-4 py-3 text-sm text-[#405650] outline-none transition placeholder:text-[#A0AAA5] focus:border-[#0B5D43] focus:ring-4 focus:ring-[#0B5D43]/10"
+                />
+
+                <p className="mt-1.5 text-xs text-[#8A9691]">
+                  Give practical guidance that helps the learner know
+                  what to work on next.
+                </p>
+              </div>
+
+              {/* ACTIONS */}
               <div className="flex flex-col-reverse gap-3 border-t border-[#E9E8E1] pt-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
@@ -1139,9 +1145,7 @@ function Competencies() {
 
                 <button
                   type="submit"
-                  disabled={
-                    submitting || studentsLoading
-                  }
+                  disabled={submitting || studentsLoading}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B5D43] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#084936] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
