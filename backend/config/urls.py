@@ -35,6 +35,7 @@ from core.views.staff_invitations import (
 
 from core.views.fee_allocations import FeeAllocationViewSet
 from core.views.knowledge_documents import KnowledgeDocumentViewSet
+from core.views.notes import NoteViewSet
 from core.views.mpesa import mpesa_callback
 from core.views.role_ai_assistant import RoleAIAssistantView
 
@@ -42,6 +43,7 @@ from core.views.student_registration import (
     StudentRegistrationView,
     StudentRegistrationClassroomsView,
 )
+
 
 router = DefaultRouter()
 
@@ -62,6 +64,13 @@ router.register(
 router.register(r"fee-ledger", FeeLedgerViewSet)
 router.register(r"notifications", NotificationViewSet)
 
+# TEACHER AND STUDENT LEARNING NOTES
+router.register(
+    r"notes",
+    NoteViewSet,
+    basename="note",
+)
+
 router.register(
     r"demo",
     DemoDataViewSet,
@@ -80,15 +89,18 @@ router.register(
     basename="assignment-submissions",
 )
 
+# RAG KNOWLEDGE DOCUMENTS
 router.register(
     r"knowledge-documents",
     KnowledgeDocumentViewSet,
     basename="knowledge-document",
 )
 
+
 urlpatterns = [
     path("admin/", admin.site.urls),
 
+    # PUBLIC STUDENT REGISTRATION
     path(
         "api/auth/student-register/",
         StudentRegistrationView.as_view(),
@@ -107,6 +119,7 @@ urlpatterns = [
         name="student-registration",
     ),
 
+    # TEACHER INVITATIONS AND ACTIVATION
     path(
         "api/teacher-invitations/",
         StaffInvitationListCreateView.as_view(),
@@ -125,6 +138,7 @@ urlpatterns = [
         name="teacher-activate",
     ),
 
+    # JWT AUTHENTICATION
     path(
         "api/auth/token/",
         CustomTokenObtainPairView.as_view(),
@@ -137,18 +151,21 @@ urlpatterns = [
         name="token_refresh",
     ),
 
+    # DASHBOARD
     path(
         "api/dashboard/",
         DashboardViewSet.as_view({"get": "list"}),
         name="dashboard",
     ),
 
+    # LEARNING STREAK
     path(
         "api/learning-streak/",
         LearningStreakView.as_view(),
         name="learning-streak",
     ),
 
+    # AI ASSISTANTS
     path(
         "api/ai/assistant/",
         AIAssistantView.as_view(),
@@ -161,19 +178,22 @@ urlpatterns = [
         name="role_ai_assistant",
     ),
 
+    # M-PESA CALLBACK
     path(
         "api/mpesa/callback/",
         mpesa_callback,
         name="mpesa_callback",
     ),
 
+    # MAIN API ROUTES
     path(
         "api/",
         include(router.urls),
     ),
 ]
 
-# Serve uploaded lesson notes during local development.
+
+# SERVE UPLOADED LESSON NOTES DURING LOCAL DEVELOPMENT
 if settings.DEBUG:
     urlpatterns += static(
         settings.MEDIA_URL,
