@@ -320,6 +320,7 @@ function Finance() {
     return {
       totalCollected,
       totalAllocated,
+      outstandingBalance: Math.max(totalAllocated - totalCollected, 0),
       pendingCount: pending.length,
       failedCount: failed.length,
       transactionCount: payments.length,
@@ -568,15 +569,15 @@ function Finance() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0B5D43]">
-            Finance
+            Finance Management
           </p>
 
           <h1 className="mt-2 text-2xl font-bold text-[#17382E]">
-            School Finance
+            Bursar Portal
           </h1>
 
           <p className="mt-1 text-sm text-[#7C8984]">
-            Manage fee allocations, payments and financial activity.
+            Manage student fees, allocations, M-Pesa collections and financial records.
           </p>
         </div>
 
@@ -631,7 +632,7 @@ function Finance() {
       )}
 
       {/* SUMMARY */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         <div className="rounded-2xl border border-[#E4E5DE] bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3EE] text-[#0B5D43]">
@@ -663,6 +664,23 @@ function Finance() {
           </p>
           <p className="mt-1 text-xs text-[#8A9691]">
             Assigned school fees
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E4E5DE] bg-white p-5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF7E4] text-[#9A7600]">
+              <Wallet size={21} />
+            </div>
+            <span className="text-xl font-bold text-[#17382E]">
+              {formatCurrency(summary.outstandingBalance)}
+            </span>
+          </div>
+          <p className="mt-5 text-sm font-semibold text-[#405650]">
+            Outstanding (Estimated)
+          </p>
+          <p className="mt-1 text-xs text-[#8A9691]">
+            Allocated fees less confirmed payments
           </p>
         </div>
 
