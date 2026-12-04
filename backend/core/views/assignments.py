@@ -1,6 +1,7 @@
 
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Count, Prefetch
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -122,13 +123,45 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             user=self.request.user
         ).first()
 
+    def optimize_queryset(self, queryset, student=None):
+        """
+        Reduce database queries when loading assignment lists.
+
+        Counts submissions in the main query and preloads the
+        current student's submissions when viewing as a student.
+        """
+        queryset = queryset.select_related(
+            "classroom",
+            "teacher",
+        ).annotate(
+            _submission_count=Count(
+                "submissions",
+                distinct=True,
+            )
+        )
+
+        if student:
+            queryset = queryset.prefetch_related(
+                Prefetch(
+                    "submissions",
+                    queryset=AssignmentSubmission.objects.filter(
+                        student=student
+                    ).select_related("student", "assignment"),
+                    to_attr="current_student_submissions",
+                )
+            )
+
+        return queryset
+
     def get_queryset(self):
         user = self.request.user
         role = self.get_role()
         school_id = self.get_school_id()
 
         if user.is_superuser or role == "PLATFORM_ADMIN":
-            return Assignment.objects.all()
+            return self.optimize_queryset(
+                Assignment.objects.all()
+            )
 
         if role == "TEACHER":
             teacher = self.get_teacher()
@@ -136,19 +169,23 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             if not teacher:
                 return Assignment.objects.none()
 
-            return Assignment.objects.filter(
+            queryset = Assignment.objects.filter(
                 teacher=user,
                 school_id=teacher.school_id,
                 classroom__in=teacher.classrooms.all(),
             ).distinct()
 
+            return self.optimize_queryset(queryset)
+
         if role in ["ADMIN", "SCHOOL_ADMIN"]:
             if not school_id:
                 return Assignment.objects.none()
 
-            return Assignment.objects.filter(
+            queryset = Assignment.objects.filter(
                 school_id=school_id
             )
+
+            return self.optimize_queryset(queryset)
 
         if role == "STUDENT":
             student = self.get_student()
@@ -160,10 +197,15 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             ):
                 return Assignment.objects.none()
 
-            return Assignment.objects.filter(
+            queryset = Assignment.objects.filter(
                 school_id=student.school_id,
                 classroom_id=student.classroom_id,
                 status="PUBLISHED",
+            )
+
+            return self.optimize_queryset(
+                queryset,
+                student=student,
             )
 
         return Assignment.objects.none()
@@ -338,7 +380,6 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                 ),
             )
 
-            # Award one learning activity day for this submission.
             record_learning_activity(student)
 
         return Response(
@@ -408,7 +449,11 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
         role = self.get_role()
 
         if user.is_superuser or role == "PLATFORM_ADMIN":
-            return AssignmentSubmission.objects.all()
+            return AssignmentSubmission.objects.select_related(
+                "student",
+                "assignment",
+                "assignment__teacher",
+            )
 
         if role == "TEACHER":
             return AssignmentSubmission.objects.filter(
@@ -418,7 +463,11 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
                         user=user
                     ).values("classrooms")
                 ),
-            ).select_related("student", "assignment")
+            ).select_related(
+                "student",
+                "assignment",
+                "assignment__teacher",
+            )
 
         if role in ["ADMIN", "SCHOOL_ADMIN"]:
             profile = getattr(user, "profile", None)
@@ -428,7 +477,11 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
 
             return AssignmentSubmission.objects.filter(
                 assignment__school_id=profile.school_id
-            ).select_related("student", "assignment")
+            ).select_related(
+                "student",
+                "assignment",
+                "assignment__teacher",
+            )
 
         if role == "STUDENT":
             student = Student.objects.filter(user=user).first()
@@ -438,7 +491,11 @@ class AssignmentSubmissionViewSet(viewsets.ReadOnlyModelViewSet):
 
             return AssignmentSubmission.objects.filter(
                 student=student
-            ).select_related("student", "assignment")
+            ).select_related(
+                "student",
+                "assignment",
+                "assignment__teacher",
+            )
 
         return AssignmentSubmission.objects.none()
 

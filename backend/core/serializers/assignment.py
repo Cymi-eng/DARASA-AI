@@ -106,7 +106,8 @@ class AssignmentSerializer(serializers.ModelSerializer):
                 option_ids = [
                     str(option.get("id"))
                     for option in options
-                    if isinstance(option, dict) and option.get("id") is not None
+                    if isinstance(option, dict)
+                    and option.get("id") is not None
                 ]
 
                 if len(option_ids) != len(options):
@@ -136,6 +137,11 @@ class AssignmentSerializer(serializers.ModelSerializer):
         return obj.teacher.get_full_name() or obj.teacher.username
 
     def get_submission_count(self, obj):
+        # Uses the count calculated by the optimized queryset.
+        if hasattr(obj, "_submission_count"):
+            return obj._submission_count
+
+        # Fallback for single-object queries.
         return obj.submissions.count()
 
     def get_my_submission(self, obj):
@@ -144,18 +150,28 @@ class AssignmentSerializer(serializers.ModelSerializer):
         if not request or not request.user.is_authenticated:
             return None
 
-        from core.models import Student
+        # Student submissions are preloaded by AssignmentViewSet.
+        if hasattr(obj, "current_student_submissions"):
+            submissions = obj.current_student_submissions
+            submission = submissions[0] if submissions else None
+        else:
+            # Fallback for queries that do not use the optimized queryset.
+            from core.models import Student
 
-        student = Student.objects.filter(
-            user=request.user
-        ).first()
+            student = self.context.get("_assignment_student")
 
-        if not student:
-            return None
+            if student is None:
+                student = Student.objects.filter(
+                    user=request.user
+                ).first()
+                self.context["_assignment_student"] = student
 
-        submission = obj.submissions.filter(
-            student=student
-        ).first()
+            if not student:
+                return None
+
+            submission = obj.submissions.filter(
+                student=student
+            ).first()
 
         if not submission:
             return None
@@ -231,7 +247,6 @@ class AssignmentGradeSerializer(serializers.ModelSerializer):
 
     def validate_manual_marks_awarded(self, value):
         submission = self.instance
-
         manual_max = 0
 
         if submission.question_results:
@@ -239,8 +254,6 @@ class AssignmentGradeSerializer(serializers.ModelSerializer):
                 if result.get("marking_status") == "MANUAL":
                     manual_max += int(result.get("max_marks", 0))
         else:
-            # Backwards compatibility for submissions created
-            # before per-question marking results existed.
             manual_max = sum(
                 int(question.get("marks", 0))
                 for question in submission.assignment.questions
